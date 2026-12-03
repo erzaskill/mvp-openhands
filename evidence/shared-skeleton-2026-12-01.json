@@ -1,0 +1,105 @@
+{
+  "source_repository": "https://github.com/h0ldemslav/mvp-langgraph",
+  "source_commit": "3aa3fb2f92be7a38236ff3262c85363320e9e7a9",
+  "methodology_commit": "47e7f9ef848d66b48ec929c66864891abe464b55",
+  "methodology_blob": "8ee10e028e47616e31cf94d7cddc0a34408e56d0",
+  "scope": "Shared initial skeleton only; no orchestrator, variant B plans, implementation or hidden acceptance tests.",
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "git_blob_sha1": "3ac74b88adc38fae28aae8feeb38c7e66aad10f7"
+    },
+    {
+      "path": "backend/.gitignore",
+      "git_blob_sha1": "4ae5be0a0ee8fc56dc1ea14d7e7630dc8a5134db"
+    },
+    {
+      "path": "backend/app/__init__.py",
+      "git_blob_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "backend/app/main.py",
+      "git_blob_sha1": "2f461669297f1cfc862772422a14c42e2e62aa97"
+    },
+    {
+      "path": "backend/pyproject.toml",
+      "git_blob_sha1": "bc8659623cc18f3aef248d611f69ff262773c983"
+    },
+    {
+      "path": "backend/requirements.txt",
+      "git_blob_sha1": "4665d0644bc34ca504c7e90b94d5d3218d49f0aa"
+    },
+    {
+      "path": "backend/tests/__init__.py",
+      "git_blob_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "backend/tests/test_health.py",
+      "git_blob_sha1": "7b424d1f3b04b042bf2b24faa6a7f2db2ba2a9eb"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "git_blob_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "docs/README.md",
+      "git_blob_sha1": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "frontend/.gitignore",
+      "git_blob_sha1": "44983dc288b4defe369e8d7b3747cf3374c80e9b"
+    },
+    {
+      "path": "frontend/index.html",
+      "git_blob_sha1": "94364a7f347ad121c384d2403b022e6fcd42162e"
+    },
+    {
+      "path": "frontend/package-lock.json",
+      "git_blob_sha1": "f5f4c803af3825a1446ddea7d585f67f33fc564f"
+    },
+    {
+      "path": "frontend/package.json",
+      "git_blob_sha1": "e8b5b72ce2a0b07676f0894cbd95c9398e503eab"
+    },
+    {
+      "path": "frontend/postcss.config.js",
+      "git_blob_sha1": "2aa7205d4b402a1bdfbe07110c61df920b370066"
+    },
+    {
+      "path": "frontend/src/App.tsx",
+      "git_blob_sha1": "11be8192173b0aa9e9c683092a22f79b959402f6"
+    },
+    {
+      "path": "frontend/src/index.css",
+      "git_blob_sha1": "b5c61c956711f981a41e95f7fcf0038436cfbb22"
+    },
+    {
+      "path": "frontend/src/main.tsx",
+      "git_blob_sha1": "0ebf5a7cf8fe5f8e4837ededd0d895b6b2f32a9d"
+    },
+    {
+      "path": "frontend/tailwind.config.js",
+      "git_blob_sha1": "614c86b487fa1bb02b80dcf725f9438d772f010a"
+    },
+    {
+      "path": "frontend/tsconfig.json",
+      "git_blob_sha1": "109f0ac2808f2bfa0a36d1306ad5bf79db60a5bc"
+    },
+    {
+      "path": "frontend/vite.config.ts",
+      "git_blob_sha1": "49c7b9443521ffb99522519814265fa2b8a42dc6"
+    },
+    {
+      "path": "specs/initial-prompt.md",
+      "git_blob_sha1": "135051c587c556ce9b950cf2311fcbf7ea37f24d"
+    },
+    {
+      "path": "specs/openAPI.yaml",
+      "git_blob_sha1": "e0271a20b59f513e37015e6f961a868041f68744"
+    },
+    {
+      "path": "specs/user-stories.md",
+      "git_blob_sha1": "d213e7b7ba139c310f223c4bfcda9f789bc7bfe7"
+    }
+  ]
+}

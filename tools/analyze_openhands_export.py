@@ -12,7 +12,7 @@ import pathlib
 import zipfile
 
 
-def analyze(path):
+def analyze(path, phase='setup_trial_not_experiment'):
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
         states = [n for n in names if n.endswith('/base_state.json')]
@@ -28,6 +28,7 @@ def analyze(path):
         unique = {e['id']: e for e in events}
         if len(unique) != len(events):
             raise ValueError('Duplicate event IDs: inspect before counting')
+        events.sort(key=lambda event: event['timestamp'])
         actions = [e for e in events if e.get('kind') == 'ActionEvent']
         observations = [e for e in events if e.get('kind') == 'ObservationEvent']
         human_messages = [e for e in events if e.get('kind') == 'MessageEvent'
@@ -70,7 +71,9 @@ def analyze(path):
                 intervals.append((timestamp(event) - running_at).total_seconds())
                 running_at = None
         tools = [t.get('name') for t in state.get('agent', {}).get('tools', [])]
-        delegation_names = {'task_tool_set', 'task', 'delegate', 'launch_child_conversation'}
+        delegation_names = {'task_tool_set', 'task', 'delegate', 'launch_child_conversation',
+                            'start_child_conversation', 'ask_oracle', 'workflow_tool_set',
+                            'workflow', 'switch_llm', 'classify_and_switch_llm'}
         prompt_toolsets = [e.get('tools', []) for e in events if e.get('kind') == 'SystemPromptEvent']
         prompt_tools = sorted({t.get('name') or t.get('title') or t.get('client_tool_name')
                                for ts in prompt_toolsets for t in ts
@@ -81,7 +84,7 @@ def analyze(path):
         llm = state.get('agent', {}).get('llm', {})
         return {
             'conversation_id': state.get('id'),
-            'phase': 'setup_trial_not_experiment',
+            'phase': phase,
             'execution_status': state.get('execution_status'),
             'event_count': len(events),
             'events_by_kind': dict(collections.Counter(e.get('kind') for e in events)),
@@ -93,9 +96,9 @@ def analyze(path):
             'human_interrupt_events': len(interrupts),
             'pause_events_separate_from_InterruptEvent': sum(e.get('kind') == 'PauseEvent' for e in events),
             'M20_interventions': None,
-            'M20_note': 'Classify messages, interruptions and external configuration changes in milestone diary; initial brief is separate. This is preparation only.',
+            'M20_note': 'Classify messages, interruptions and external configuration changes explicitly in the external milestone diary; initial brief is separate.',
             'model': llm.get('model'),
-            'llm_settings': {k: llm.get(k) for k in ['num_retries', 'timeout', 'stream', 'stream_idle_timeout', 'log_completions']},
+            'llm_settings': {k: llm.get(k) for k in ['base_url', 'reasoning_effort', 'temperature', 'num_retries', 'timeout', 'stream', 'stream_idle_timeout', 'log_completions']},
             'available_tools': tools,
             'system_prompt_tools': prompt_tools,
             'client_tools': client_tools,
@@ -135,7 +138,14 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('zip_path', type=pathlib.Path)
     parser.add_argument('--output', type=pathlib.Path, required=True)
+    parser.add_argument('--phase', default='setup_trial_not_experiment')
+    parser.add_argument('--attempt-journal', type=pathlib.Path,
+                        help='Complete exported request gate journal, kept outside the agent workspace.')
     args = parser.parse_args()
-    report = analyze(args.zip_path)
+    report = analyze(args.zip_path, args.phase)
+    if args.attempt_journal:
+        from attempt_metrics import summarize_attempts
+        report['request_gate_metrics'] = summarize_attempts(args.attempt_journal, report['conversation_id'])
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print('Wrote sanitized summary:', args.output)

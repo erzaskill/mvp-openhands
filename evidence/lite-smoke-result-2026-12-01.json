@@ -1,0 +1,21 @@
+{
+  "phase": "setup_smoke_not_experiment",
+  "conversation_id": "0996ed1d-05d1-45cc-96d0-834634aa38de",
+  "prompt": "Toto je pouze smoke test připojení. Nepoužívej žádné nástroje. Odpověz pouze: OK",
+  "diagnostic_settings": {
+    "model": "gemini/gemini-3.5-flash-lite",
+    "stream": false,
+    "num_retries": 0,
+    "timeout": 45,
+    "reasoning_effort": "low"
+  },
+  "elapsed_seconds": 2.42,
+  "execution_status": "finished",
+  "responses": [
+    "OK"
+  ],
+  "errors": [],
+  "action_events": 0,
+  "children": [],
+  "passed": true
+}

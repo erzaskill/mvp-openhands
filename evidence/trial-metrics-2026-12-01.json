@@ -1,0 +1,115 @@
+{
+  "conversation_id": "ab448c87-637d-4780-a5e9-5414f64026b4",
+  "phase": "setup_trial_not_experiment",
+  "execution_status": "error",
+  "event_count": 6,
+  "events_by_kind": {
+    "SystemPromptEvent": 1,
+    "MessageEvent": 1,
+    "ConversationStateUpdateEvent": 3,
+    "ConversationErrorEvent": 1
+  },
+  "agent_action_events": 0,
+  "agent_message_events": 0,
+  "actions_by_tool": {},
+  "observation_events": 0,
+  "human_message_events": 1,
+  "human_interrupt_events": 0,
+  "pause_events_separate_from_InterruptEvent": 0,
+  "M20_interventions": null,
+  "M20_note": "Classify messages, interruptions and external configuration changes in milestone diary; initial brief is separate. This is preparation only.",
+  "model": "gemini/gemini-3.8-flash",
+  "llm_settings": {
+    "num_retries": 0,
+    "timeout": 45,
+    "stream": false,
+    "stream_idle_timeout": 30.0,
+    "log_completions": false
+  },
+  "available_tools": [
+    "file_editor",
+    "task_tracker",
+    "terminal",
+    "browser_tool_set"
+  ],
+  "system_prompt_tools": [
+    "browser_click",
+    "browser_close_tab",
+    "browser_get_content",
+    "browser_get_state",
+    "browser_get_storage",
+    "browser_go_back",
+    "browser_list_tabs",
+    "browser_navigate",
+    "browser_scroll",
+    "browser_set_storage",
+    "browser_start_recording",
+    "browser_stop_recording",
+    "browser_switch_tab",
+    "browser_type",
+    "file_editor",
+    "finish",
+    "invoke_skill",
+    "task_tracker",
+    "terminal"
+  ],
+  "client_tools": [],
+  "delegation_tools_available": [],
+  "delegation_action_events": 0,
+  "single_agent_configuration_verified": true,
+  "security_analyzer_kind": null,
+  "autotitle": false,
+  "model_metrics": [
+    {
+      "usage_id": "default",
+      "model": "gemini/gemini-3.8-flash",
+      "recorded_response_ids": [],
+      "recorded_responses_with_id": 0,
+      "token_usage_records": 0,
+      "tokens_final_snapshot": {
+        "model": "gemini/gemini-3.8-flash",
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 0,
+        "context_window": 0,
+        "per_turn_token": 0,
+        "response_id": ""
+      },
+      "reported_accumulated_cost": 0.0,
+      "currency_explicit_in_export": null,
+      "response_latencies": []
+    }
+  ],
+  "total_model_api_attempts": null,
+  "actual_billed_cost": null,
+  "verified_total_tokens_including_failed_or_interrupted_requests": null,
+  "error_events": [
+    {
+      "id": "d97149fb-05d1-4741-94de-dcc9c398fbcc",
+      "code": "LLMServiceUnavailableError",
+      "contains_503": true,
+      "contains_429": false
+    }
+  ],
+  "event_span_seconds": 8.78753,
+  "completed_running_intervals_seconds": [
+    8.697564
+  ],
+  "running_intervals_total_seconds": 8.697564,
+  "open_running_interval": false,
+  "bash_command_log_entries_not_agent_steps": 0,
+  "notes": [
+    "Counts apply to this one exported conversation only, not other conversations or provider logs.",
+    "ActionEvent count is a tool-action definition of agent steps, not model calls or shell command count.",
+    "Error events may describe the same failure; do not count them as API attempts.",
+    "Successful response IDs omit failed attempts, retries, interrupted streams and potentially auxiliary calls.",
+    "Zero values in tokens_final_snapshot are raw SDK counters, not proof that failed or interrupted requests consumed zero tokens.",
+    "Tool-policy verification excludes known built-in delegation tools; it is not an OS-level ban on arbitrary processes or network calls through terminal.",
+    "Reasoning tokens are reported separately; do not add them to completion_tokens without checking provider semantics.",
+    "Reported cost is not a billing receipt and may use public list prices even on a free-tier account.",
+    "Running intervals include tool execution, model waits and retries, not only generation time.",
+    "Raw ZIP may contain credentials and private data. This report emits neither prompts nor secret values."
+  ]
+}

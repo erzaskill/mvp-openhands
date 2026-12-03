@@ -1,0 +1,61 @@
+{
+  "phase": "preparation_not_experiment",
+  "sharp_PLAN_started": false,
+  "ready_for_PLAN": false,
+  "pending_reason": "The reviewed host finalization procedure must still build the frontend, commit/publish the frozen baseline, rebind the Docker workspace, compare persistence and run the final high-reasoning trial.",
+  "verified": {
+    "shared_skeleton_files_match_pinned_source": 24,
+    "current_central_specs_match_pinned_shared_specs": true,
+    "spec_git_blobs": {
+      "initial-prompt.md": "135051c587c556ce9b950cf2311fcbf7ea37f24d",
+      "openAPI.yaml": "e0271a20b59f513e37015e6f961a868041f68744",
+      "user-stories.md": "d213e7b7ba139c310f223c4bfcda9f789bc7bfe7"
+    },
+    "methodology_git_blob": "8ee10e028e47616e31cf94d7cddc0a34408e56d0",
+    "gateway_offline_tests_passed": 5,
+    "measurement_offline_tests_passed": 5,
+    "host_finalizer_unit_checks_passed": 2,
+    "installed_sdk_backoff_and_retry_after_test_passed": true,
+    "backend_ruff_passed": true,
+    "backend_existing_health_tests_passed": 1,
+    "frontend_typecheck_passed": true,
+    "prior_low_reasoning_read_only_trials_passed": true,
+    "native_usage_matches_sdk": {
+      "model_responses": 2,
+      "input_tokens": 22830,
+      "output_tokens_including_reasoning": 374,
+      "reasoning_tokens_already_in_output": 208,
+      "cached_tokens_already_in_input": 8105
+    },
+    "experiment_diary_initialized_with_zero_rows": true
+  },
+  "final_configuration": {
+    "model": "gemini/gemini-3.5-flash-lite",
+    "PLAN_reasoning": "high",
+    "SLICE_reasoning": "medium",
+    "temperature_requested": 0.2,
+    "temperature_effective": "ignored by provider",
+    "overall_time_limit_seconds": null,
+    "max_iterations_sdk_guard": 500,
+    "timeout_per_attempt_seconds": 300,
+    "effective_rpm": 12,
+    "account_rpm": 15,
+    "account_rpd": 500,
+    "account_tpm": null,
+    "max_attempts_total": 4,
+    "backoff_seconds": [8, 16, 32],
+    "tool_concurrency_limit": 1,
+    "condenser_enabled": false,
+    "critic_enabled": false,
+    "delegation_tools_enabled": false,
+    "autotitle_enabled": false,
+    "security_analyzer_llm_enabled": false
+  },
+  "limits_and_notes": [
+    "No overall time limit is an explicit user decision; no numeric common team budget currently exists.",
+    "The previous live gate used 15 RPM. The reviewed 12 RPM version is applied by the host restart procedure.",
+    "No hidden acceptance tests, original confidential documents, intervention diary or raw trajectory ZIPs are in the agent repository.",
+    "The agent has no host Docker socket. MVP compose verification is a human milestone check; PostgreSQL test infrastructure must be available before implementation slices.",
+    "This evidence is a pre-finalization review, not a claim that the Docker migration or public push has already passed."
+  ]
+}

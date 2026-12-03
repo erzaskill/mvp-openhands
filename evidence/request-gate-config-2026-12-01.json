@@ -1,0 +1,30 @@
+{
+  "health": {
+    "protocol": "gemini-request-gate-v1",
+    "source_sha256": "d35db8891232b70a573910231500e6d53f06144710f3d88c959e8f01c56c52e3",
+    "interval_seconds": 4.1,
+    "rpm": 15,
+    "daily_limit": 500,
+    "model": "gemini-3.5-flash-lite"
+  },
+  "profile_configured": true,
+  "generation_requested": false,
+  "settings": {
+    "model": "gemini/gemini-3.5-flash-lite",
+    "base_url": "http://127.0.0.1:8108/v1alpha",
+    "stream": false,
+    "num_retries": 4,
+    "retry_multiplier": 8.0,
+    "retry_min_wait": 8,
+    "retry_max_wait": 64
+  },
+  "max_attempts_in_sdk_1_63_1": 4,
+  "exponential_waits_seconds": [
+    8,
+    16,
+    32
+  ],
+  "retry_after_honored": true,
+  "daily_limit_scope": "500 gate attempts per Pacific quota day; provider enforces project-wide quota including earlier/external use.",
+  "secrets_exported": false
+}

@@ -1,0 +1,20 @@
+{
+  "phase": "setup_trial_not_experiment",
+  "conversation_id": "d27b2024-0172-42e4-8cbd-8efcae145f14",
+  "model": "gemini/gemini-3.5-flash-lite",
+  "requests_started": 2,
+  "http_statuses": [
+    200,
+    200
+  ],
+  "start_interval_seconds": 4.106557,
+  "throttle_waits_seconds": [
+    0.315683
+  ],
+  "rpm": 15,
+  "rpd": 500,
+  "rpd_scope": "Gateway attempts; earlier/external usage remains enforced by Google",
+  "secrets_logged": false,
+  "prompts_logged": false,
+  "offline_gate_tests_passed": 5
+}

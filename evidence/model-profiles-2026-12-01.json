@@ -1,0 +1,24 @@
+{
+  "phase": "preparation",
+  "profiles": [
+    {
+      "profile": "gemini-3.8-flash",
+      "model": "gemini/gemini-3.8-flash",
+      "temperature": 0.2,
+      "reasoning_effort": "high",
+      "credential_present": true,
+      "generation_requested": false
+    },
+    {
+      "profile": "gemini-3.5-flash-lite",
+      "model": "gemini/gemini-3.5-flash-lite",
+      "temperature": 0.2,
+      "reasoning_effort": "high",
+      "credential_present": true,
+      "generation_requested": false
+    }
+  ],
+  "billing_configuration_changed": false,
+  "free_tier_availability_for_flash_lite_verified": false,
+  "note": "Saving profiles does not validate provider availability or alter billing. Retry/throttling and final experiment policy still need verification."
+}

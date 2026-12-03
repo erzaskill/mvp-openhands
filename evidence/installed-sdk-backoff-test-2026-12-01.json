@@ -1,0 +1,14 @@
+{
+  "offline_test": true,
+  "provider_calls": 0,
+  "transient_attempts": 4,
+  "waits_seconds": [
+    8.0,
+    16.0,
+    32.0
+  ],
+  "daily_attempts": 1,
+  "retry_after_20_seconds_wait": [
+    20.0
+  ]
+}

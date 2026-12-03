@@ -1,0 +1,25 @@
+{
+  "phase": "preparation",
+  "model_policy": "All future phases, including PLAN and SLICE, use Gemini 3.5 Flash-Lite by explicit user decision on 2026-12-01.",
+  "reason": "Repeated Gemini 3.8 Flash HTTP 503, including simple smoke test.",
+  "active_llm_profile": "gemini-3.5-flash-lite",
+  "default_agent_llm_profile": "gemini-3.5-flash-lite",
+  "diagnostic_settings": {
+    "model": "gemini/gemini-3.5-flash-lite",
+    "temperature": 0.2,
+    "reasoning_effort": "low",
+    "stream": false,
+    "num_retries": 0,
+    "timeout": 45
+  },
+  "tool_concurrency_limit": 1,
+  "tools": [
+    "file_editor",
+    "task_tracker",
+    "terminal",
+    "browser_tool_set"
+  ],
+  "billing_configuration_changed": false,
+  "old_sessions": "Retained as historical evidence; not resumed or rewritten.",
+  "generation_requested": false
+}
