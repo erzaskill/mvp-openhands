@@ -5,6 +5,13 @@ import os
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.database import Base, engine
+from app.routers.auth import router as auth_router
+from app.routers.events import router as events_router
+from app.routers.test_support import router as test_support_router
+
+Base.metadata.create_all(bind=engine)
+
 app = FastAPI(
     title="Registrační systém akcí pro skauty",
     version="1.0.0",
@@ -28,5 +35,8 @@ def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
 
-# Feature-slice routers can be registered on `api_v1_router` or `app` below.
+api_v1_router.include_router(auth_router)
+api_v1_router.include_router(events_router)
+api_v1_router.include_router(test_support_router)
+
 app.include_router(api_v1_router)
