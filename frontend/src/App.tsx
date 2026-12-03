@@ -45,7 +45,11 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const [newEvent, setNewEvent] = useState({
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+
+  const [eventForm, setEventForm] = useState({
     name: '',
     startDate: '',
     endDate: '',
@@ -55,8 +59,8 @@ export default function App() {
     programSelectionClosesAt: '',
     capacity: '100',
     maxGroupSize: '15',
+    organizerUserIds: [] as string[],
   });
-  const [showCreateModal, setShowCreateModal] = useState(false);
 
   const API_BASE = '/api/v1';
 
@@ -170,43 +174,99 @@ export default function App() {
     setSuccessMsg('Byli jste odhlášeni.');
   };
 
-  const handleCreateEvent = async (e: React.FormEvent) => {
+  const openCreateModal = () => {
+    setIsEditing(false);
+    setEditingEventId(null);
+    setEventForm({
+      name: '',
+      startDate: '',
+      endDate: '',
+      registrationOpensAt: '',
+      registrationClosesAt: '',
+      programSelectionOpensAt: '',
+      programSelectionClosesAt: '',
+      capacity: '100',
+      maxGroupSize: '15',
+      organizerUserIds: user ? [user.skautisPersonId] : ['p-admin'],
+    });
+    setShowCreateModal(true);
+  };
+
+  const openEditModal = (ev: EventItem) => {
+    setIsEditing(true);
+    setEditingEventId(ev.id);
+    setEventForm({
+      name: ev.name,
+      startDate: ev.startDate || '',
+      endDate: ev.endDate || '',
+      registrationOpensAt: ev.registrationOpensAt ? ev.registrationOpensAt.slice(0, 16) : '',
+      registrationClosesAt: ev.registrationClosesAt ? ev.registrationClosesAt.slice(0, 16) : '',
+      programSelectionOpensAt: ev.programSelectionOpensAt ? ev.programSelectionOpensAt.slice(0, 16) : '',
+      programSelectionClosesAt: ev.programSelectionClosesAt ? ev.programSelectionClosesAt.slice(0, 16) : '',
+      capacity: ev.capacity !== null ? String(ev.capacity) : '',
+      maxGroupSize: ev.maxGroupSize !== null ? String(ev.maxGroupSize) : '',
+      organizerUserIds: ev.organizerUserIds || ['p-admin'],
+    });
+    setShowCreateModal(true);
+  };
+
+  const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !user.isAdmin) return;
+    if (!user) return;
     setError(null);
     setSuccessMsg(null);
 
+    if (eventForm.organizerUserIds.length === 0) {
+      setError('Musíte vybrat alespoň jednoho pořadatele.');
+      return;
+    }
+
     try {
       const payload = {
-        name: newEvent.name,
-        startDate: newEvent.startDate,
-        endDate: newEvent.endDate,
-        registrationOpensAt: newEvent.registrationOpensAt ? new Date(newEvent.registrationOpensAt).toISOString() : new Date().toISOString(),
-        registrationClosesAt: newEvent.registrationClosesAt ? new Date(newEvent.registrationClosesAt).toISOString() : new Date().toISOString(),
-        programSelectionOpensAt: newEvent.programSelectionOpensAt ? new Date(newEvent.programSelectionOpensAt).toISOString() : new Date().toISOString(),
-        programSelectionClosesAt: newEvent.programSelectionClosesAt ? new Date(newEvent.programSelectionClosesAt).toISOString() : new Date().toISOString(),
-        capacity: newEvent.capacity ? parseInt(newEvent.capacity, 10) : null,
-        maxGroupSize: newEvent.maxGroupSize ? parseInt(newEvent.maxGroupSize, 10) : null,
+        name: eventForm.name,
+        startDate: eventForm.startDate,
+        endDate: eventForm.endDate,
+        registrationOpensAt: eventForm.registrationOpensAt ? new Date(eventForm.registrationOpensAt).toISOString() : new Date().toISOString(),
+        registrationClosesAt: eventForm.registrationClosesAt ? new Date(eventForm.registrationClosesAt).toISOString() : new Date().toISOString(),
+        programSelectionOpensAt: eventForm.programSelectionOpensAt ? new Date(eventForm.programSelectionOpensAt).toISOString() : new Date().toISOString(),
+        programSelectionClosesAt: eventForm.programSelectionClosesAt ? new Date(eventForm.programSelectionClosesAt).toISOString() : new Date().toISOString(),
+        capacity: eventForm.capacity ? parseInt(eventForm.capacity, 10) : null,
+        maxGroupSize: eventForm.maxGroupSize ? parseInt(eventForm.maxGroupSize, 10) : null,
         openRoles: ['participant', 'group_leader'],
-        organizerUserIds: [user.id],
+        organizerUserIds: eventForm.organizerUserIds,
       };
 
-      const res = await fetch(`${API_BASE}/events`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      });
+      let res;
+      if (isEditing && editingEventId) {
+        res = await fetch(`${API_BASE}/events/${editingEventId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+      } else {
+        res = await fetch(`${API_BASE}/events`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+      }
 
       if (res.ok) {
-        setSuccessMsg('Akce byla úspěšně založena.');
+        setSuccessMsg(isEditing ? 'Akce byla úspěšně upravena.' : 'Akce byla úspěšně založena.');
         setShowCreateModal(false);
         fetchEvents();
+        if (selectedEventId) {
+          fetchEventDetail(selectedEventId);
+        }
       } else {
         const errData = await res.json();
-        setError(errData.detail || 'Chyba při zakládání akce.');
+        setError(errData.detail || 'Chyba při ukládání akce.');
       }
     } catch (e) {
       setError('Síťová chyba.');
@@ -288,7 +348,7 @@ export default function App() {
               <h2 className="text-2xl font-bold text-slate-800">Seznam akcí</h2>
               {user.isAdmin && (
                 <button
-                  onClick={() => setShowCreateModal(true)}
+                  onClick={openCreateModal}
                   className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition shadow-sm"
                 >
                   + Založit novou akci (Admin)
@@ -298,12 +358,22 @@ export default function App() {
 
             {selectedEventId && eventDetail ? (
               <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 shadow-sm">
-                <button
-                  onClick={() => setSelectedEventId(null)}
-                  className="text-emerald-700 hover:underline text-sm font-medium mb-4 inline-block"
-                >
-                  ← Zpět na seznam akcí
-                </button>
+                <div className="flex items-center justify-between mb-4">
+                  <button
+                    onClick={() => setSelectedEventId(null)}
+                    className="text-emerald-700 hover:underline text-sm font-medium inline-block"
+                  >
+                    ← Zpět na seznam akcí
+                  </button>
+                  {user.isAdmin && (
+                    <button
+                      onClick={() => openEditModal(eventDetail)}
+                      className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-1.5 rounded-lg text-xs font-medium transition"
+                    >
+                      Upravit akci / pořadatele (US-F8.1, F2.3)
+                    </button>
+                  )}
+                </div>
                 <h3 className="text-2xl font-bold text-slate-800 mb-2">{eventDetail.name}</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-600 mb-6">
                   <div>
@@ -318,10 +388,15 @@ export default function App() {
                   <div>
                     <span className="font-semibold text-slate-700">Max. velikost skupiny:</span> {eventDetail.maxGroupSize || 'Neomezeno'}
                   </div>
+                  {eventDetail.organizerUserIds && (
+                    <div className="col-span-2">
+                      <span className="font-semibold text-slate-700">ID pořadatelů (organizerUserIds):</span> {eventDetail.organizerUserIds.join(', ')}
+                    </div>
+                  )}
                 </div>
                 <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 text-sm text-slate-700">
                   <p className="font-semibold mb-1">Informace k řezu SLICE-1:</p>
-                  <p>Infrastruktura, autentizace a správa akcí jsou aktivní. Registrace na tuto akci (SLICE-2) budou následovat v dalším řezu.</p>
+                  <p>Infrastruktura, autentizace, správa akcí a výběr pořadatelů jsou aktivní.</p>
                 </div>
               </div>
             ) : (
@@ -350,15 +425,17 @@ export default function App() {
             {showCreateModal && (
               <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
                 <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-                  <h3 className="text-xl font-bold mb-4 text-slate-800">Založení nové akce (US-F8.1)</h3>
-                  <form onSubmit={handleCreateEvent} className="space-y-4">
+                  <h3 className="text-xl font-bold mb-4 text-slate-800">
+                    {isEditing ? 'Úprava akce & pořadatelů (US-F8.1)' : 'Založení nové akce & výběr pořadatelů (US-F8.1)'}
+                  </h3>
+                  <form onSubmit={handleSaveEvent} className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">Název akce</label>
                       <input
                         type="text"
                         required
-                        value={newEvent.name}
-                        onChange={(e) => setNewEvent({ ...newEvent, name: e.target.value })}
+                        value={eventForm.name}
+                        onChange={(e) => setEventForm({ ...eventForm, name: e.target.value })}
                         className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                       />
                     </div>
@@ -368,8 +445,8 @@ export default function App() {
                         <input
                           type="date"
                           required
-                          value={newEvent.startDate}
-                          onChange={(e) => setNewEvent({ ...newEvent, startDate: e.target.value })}
+                          value={eventForm.startDate}
+                          onChange={(e) => setEventForm({ ...eventForm, startDate: e.target.value })}
                           className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                         />
                       </div>
@@ -378,8 +455,8 @@ export default function App() {
                         <input
                           type="date"
                           required
-                          value={newEvent.endDate}
-                          onChange={(e) => setNewEvent({ ...newEvent, endDate: e.target.value })}
+                          value={eventForm.endDate}
+                          onChange={(e) => setEventForm({ ...eventForm, endDate: e.target.value })}
                           className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                         />
                       </div>
@@ -390,8 +467,8 @@ export default function App() {
                         <input
                           type="datetime-local"
                           required
-                          value={newEvent.registrationOpensAt}
-                          onChange={(e) => setNewEvent({ ...newEvent, registrationOpensAt: e.target.value })}
+                          value={eventForm.registrationOpensAt}
+                          onChange={(e) => setEventForm({ ...eventForm, registrationOpensAt: e.target.value })}
                           className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                         />
                       </div>
@@ -400,8 +477,8 @@ export default function App() {
                         <input
                           type="datetime-local"
                           required
-                          value={newEvent.registrationClosesAt}
-                          onChange={(e) => setNewEvent({ ...newEvent, registrationClosesAt: e.target.value })}
+                          value={eventForm.registrationClosesAt}
+                          onChange={(e) => setEventForm({ ...eventForm, registrationClosesAt: e.target.value })}
                           className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                         />
                       </div>
@@ -412,8 +489,8 @@ export default function App() {
                         <input
                           type="datetime-local"
                           required
-                          value={newEvent.programSelectionOpensAt}
-                          onChange={(e) => setNewEvent({ ...newEvent, programSelectionOpensAt: e.target.value })}
+                          value={eventForm.programSelectionOpensAt}
+                          onChange={(e) => setEventForm({ ...eventForm, programSelectionOpensAt: e.target.value })}
                           className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                         />
                       </div>
@@ -422,19 +499,20 @@ export default function App() {
                         <input
                           type="datetime-local"
                           required
-                          value={newEvent.programSelectionClosesAt}
-                          onChange={(e) => setNewEvent({ ...newEvent, programSelectionClosesAt: e.target.value })}
+                          value={eventForm.programSelectionClosesAt}
+                          onChange={(e) => setEventForm({ ...eventForm, programSelectionClosesAt: e.target.value })}
                           className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                         />
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Kapacita</label>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Kapacita (min. 1)</label>
                         <input
                           type="number"
-                          value={newEvent.capacity}
-                          onChange={(e) => setNewEvent({ ...newEvent, capacity: e.target.value })}
+                          min="1"
+                          value={eventForm.capacity}
+                          onChange={(e) => setEventForm({ ...eventForm, capacity: e.target.value })}
                           className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                         />
                       </div>
@@ -442,12 +520,47 @@ export default function App() {
                         <label className="block text-sm font-medium text-slate-700 mb-1">Max. velikost skupiny</label>
                         <input
                           type="number"
-                          value={newEvent.maxGroupSize}
-                          onChange={(e) => setNewEvent({ ...newEvent, maxGroupSize: e.target.value })}
+                          min="1"
+                          value={eventForm.maxGroupSize}
+                          onChange={(e) => setEventForm({ ...eventForm, maxGroupSize: e.target.value })}
                           className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                         />
                       </div>
                     </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Hlavní pořadatelé akce (US-F8.1 - min. 1)</label>
+                      <div className="space-y-2 max-h-40 overflow-y-auto border border-slate-200 rounded-lg p-3 bg-slate-50">
+                        {mockPersons.map((p) => {
+                          const isSelected = eventForm.organizerUserIds.includes(p.personId);
+                          return (
+                            <label key={p.personId} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  if (checked) {
+                                    setEventForm({
+                                      ...eventForm,
+                                      organizerUserIds: [...eventForm.organizerUserIds, p.personId],
+                                    });
+                                  } else {
+                                    setEventForm({
+                                      ...eventForm,
+                                      organizerUserIds: eventForm.organizerUserIds.filter((id) => id !== p.personId),
+                                    });
+                                  }
+                                }}
+                                className="rounded text-emerald-600 focus:ring-emerald-500"
+                              />
+                              <span>{p.firstName} {p.lastName} ({p.unit})</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
                       <button
                         type="button"
@@ -460,7 +573,7 @@ export default function App() {
                         type="submit"
                         className="px-4 py-2 text-sm bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg transition font-medium"
                       >
-                        Založit akci
+                        {isEditing ? 'Uložit změny' : 'Založit akci'}
                       </button>
                     </div>
                   </form>

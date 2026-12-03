@@ -3,7 +3,10 @@ from __future__ import annotations
 import os
 
 from fastapi import APIRouter, FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.database import Base, engine
 from app.routers.auth import router as auth_router
@@ -25,6 +28,62 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request, exc):
+    code_map = {
+        401: "UNAUTHENTICATED",
+        403: "FORBIDDEN",
+        404: "NOT_FOUND",
+        422: "VALIDATION_ERROR",
+        409: "CONFLICT",
+    }
+    error_code = code_map.get(exc.status_code, "VALIDATION_ERROR")
+    title_map = {
+        401: "Neověřeno",
+        403: "Zakázáno",
+        404: "Nenalezeno",
+        422: "Chyba validace",
+        409: "Konflikt",
+    }
+    title = title_map.get(exc.status_code, "Chyba")
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "type": "about:blank",
+            "status": exc.status_code,
+            "code": error_code,
+            "title": title,
+            "detail": str(exc.detail),
+        },
+        media_type="application/problem+json",
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc):
+    errors_list = []
+    for err in exc.errors():
+        field_path = ".".join(str(loc) for loc in err["loc"])
+        errors_list.append({
+            "field": field_path,
+            "code": "INVALID_FORMAT" if err["type"] != "missing" else "REQUIRED",
+            "message": err["msg"],
+        })
+    return JSONResponse(
+        status_code=422,
+        content={
+            "type": "about:blank",
+            "status": 422,
+            "code": "VALIDATION_ERROR",
+            "title": "Neplatný vstup",
+            "detail": "Validace vstupních dat selhala",
+            "errors": errors_list,
+        },
+        media_type="application/problem+json",
+    )
+
 
 api_v1_router = APIRouter(prefix="/api/v1")
 

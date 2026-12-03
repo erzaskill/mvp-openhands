@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import os
-import uuid
 import secrets
-from datetime import datetime, date
-from fastapi import APIRouter, Depends, HTTPException, status
+import uuid
+from datetime import date, datetime
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User, AuthToken, Event, Group, Program, Registration, event_organizers
+from app.models import AuthToken, Event, Group, Program, Registration, User, event_organizers
 from app.routers.auth import SEED_PERSONS
 
 router = APIRouter(prefix="/test", tags=["test-support"])

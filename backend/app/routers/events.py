@@ -1,28 +1,25 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, date
-from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Event, User, Registration
+from app.models import Event, User
 from app.routers.auth import get_current_user, get_optional_current_user
 
 router = APIRouter(prefix="/events", tags=["events"])
 
 
-def serialize_event(event: Event, current_user: Optional[User] = None, db: Optional[Session] = None) -> dict:
+def serialize_event(event: Event, current_user: User | None = None) -> dict:
     registered_count = len(event.registrations) if event.registrations else 0
-    
     organizer_ids = [str(org.id) for org in event.organizers] if event.organizers else []
-    
-    # Check if current user should see organizerUserIds
+
     show_organizers = False
-    if current_user:
-        if current_user.is_admin or any(org.id == current_user.id for org in event.organizers):
-            show_organizers = True
+    if current_user and (current_user.is_admin or any(org.id == current_user.id for org in event.organizers)):
+        show_organizers = True
 
     data = {
         "id": str(event.id),
@@ -46,24 +43,22 @@ def serialize_event(event: Event, current_user: Optional[User] = None, db: Optio
 @router.get("")
 def list_events(
     page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
+    pageSize: int = Query(20, ge=1, le=200),
     db: Session = Depends(get_db),
-    current_user: Optional[User] = Depends(get_optional_current_user),
+    current_user: User | None = Depends(get_optional_current_user),
 ):
     query = db.query(Event).order_by(Event.start_date.asc())
     total = query.count()
-    offset = (page - 1) * page_size
-    events = query.offset(offset).limit(page_size).all()
+    offset = (page - 1) * pageSize
+    events = query.offset(offset).limit(pageSize).all()
 
-    items = [serialize_event(ev, current_user, db) for ev in events]
-    total_pages = (total + page_size - 1) // page_size if total > 0 else 1
+    items = [serialize_event(ev, current_user) for ev in events]
 
     return {
         "items": items,
         "page": page,
-        "pageSize": page_size,
-        "totalItems": total,
-        "totalPages": total_pages,
+        "pageSize": pageSize,
+        "total": total,
     }
 
 
@@ -89,42 +84,57 @@ def create_event(
     capacity = payload.get("capacity")
     max_group_size = payload.get("maxGroupSize")
     open_roles = payload.get("openRoles", ["participant", "group_leader"])
-    organizer_user_ids = payload.get("organizerUserIds", [])
+    organizer_user_ids = payload.get("organizerUserIds")
 
-    if not all([name, start_date_str, end_date_str, reg_opens_str, reg_closes_str, prog_opens_str, prog_closes_str, organizer_user_ids]):
+    if capacity is not None and capacity < 1:
+        raise HTTPException(status_code=422, detail="Kapacita musí být alespoň 1")
+
+    if not organizer_user_ids or not isinstance(organizer_user_ids, list) or len(organizer_user_ids) < 1:
+        raise HTTPException(status_code=422, detail="Akce musí mít alespoň jednoho pořadatele (organizerUserIds)")
+
+    if not all([name, start_date_str, end_date_str, reg_opens_str, reg_closes_str, prog_opens_str, prog_closes_str]):
         raise HTTPException(status_code=422, detail="Missing required event fields")
 
     event = Event(
         name=name,
         start_date=datetime.strptime(start_date_str, "%Y-%m-%d").date(),
         end_date=datetime.strptime(end_date_str, "%Y-%m-%d").date(),
-        registration_opens_at=datetime.fromisoformat(reg_opens_str.replace("Z", "+00:00")),
-        registration_closes_at=datetime.fromisoformat(reg_closes_str.replace("Z", "+00:00")),
-        program_selection_opens_at=datetime.fromisoformat(prog_opens_str.replace("Z", "+00:00")),
-        program_selection_closes_at=datetime.fromisoformat(prog_closes_str.replace("Z", "+00:00")),
+        registration_opens_at=datetime.fromisoformat(reg_opens_str),
+        registration_closes_at=datetime.fromisoformat(reg_closes_str),
+        program_selection_opens_at=datetime.fromisoformat(prog_opens_str),
+        program_selection_closes_at=datetime.fromisoformat(prog_closes_str),
         capacity=capacity,
         max_group_size=max_group_size,
         open_roles=open_roles,
     )
 
-    # Assign organizers
     for org_id_str in organizer_user_ids:
-        org_user = db.query(User).filter(User.id == org_id_str).first()
+        org_user = None
+        try:
+            org_uuid = uuid.UUID(org_id_str)
+            org_user = db.query(User).filter(User.id == org_uuid).first()
+        except ValueError:
+            pass
+        if not org_user:
+            org_user = db.query(User).filter(User.skautis_person_id == org_id_str).first()
         if org_user:
             event.organizers.append(org_user)
+
+    if not event.organizers:
+        raise HTTPException(status_code=422, detail="Zadaní pořadatelé nebyli nalezeni v databázi")
 
     db.add(event)
     db.commit()
     db.refresh(event)
 
-    return serialize_event(event, current_user, db)
+    return serialize_event(event, current_user)
 
 
 @router.get("/{eventId}")
 def get_event(
     eventId: str,
     db: Session = Depends(get_db),
-    current_user: Optional[User] = Depends(get_optional_current_user),
+    current_user: User | None = Depends(get_optional_current_user),
 ):
     try:
         ev_uuid = uuid.UUID(eventId)
@@ -135,7 +145,7 @@ def get_event(
     if not event:
         raise HTTPException(status_code=404, detail="Akce nenalezena")
 
-    return serialize_event(event, current_user, db)
+    return serialize_event(event, current_user)
 
 
 @router.patch("/{eventId}")
@@ -154,13 +164,16 @@ def patch_event(
     if not event:
         raise HTTPException(status_code=404, detail="Akce nenalezena")
 
-    # Check permission: admin or organizer of this event
     is_organizer = any(org.id == current_user.id for org in event.organizers)
     if not current_user.is_admin and not is_organizer:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Nemáte oprávnění upravovat tuto akci",
         )
+
+    capacity = payload.get("capacity")
+    if capacity is not None and capacity < 1:
+        raise HTTPException(status_code=422, detail="Kapacita musí být alespoň 1")
 
     organizer_user_ids = payload.get("organizerUserIds")
     if organizer_user_ids is not None:
@@ -169,9 +182,19 @@ def patch_event(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Pouze administrátor může měnit pořadatele akce",
             )
+        if not isinstance(organizer_user_ids, list) or len(organizer_user_ids) < 1:
+            raise HTTPException(status_code=422, detail="organizerUserIds nesmí být prázdné pole (minItems: 1)")
+
         event.organizers.clear()
         for org_id_str in organizer_user_ids:
-            org_user = db.query(User).filter(User.id == org_id_str).first()
+            org_user = None
+            try:
+                org_uuid = uuid.UUID(org_id_str)
+                org_user = db.query(User).filter(User.id == org_uuid).first()
+            except ValueError:
+                pass
+            if not org_user:
+                org_user = db.query(User).filter(User.skautis_person_id == org_id_str).first()
             if org_user:
                 event.organizers.append(org_user)
 
@@ -182,13 +205,13 @@ def patch_event(
     if "endDate" in payload:
         event.end_date = datetime.strptime(payload["endDate"], "%Y-%m-%d").date()
     if "registrationOpensAt" in payload:
-        event.registration_opens_at = datetime.fromisoformat(payload["registrationOpensAt"].replace("Z", "+00:00"))
+        event.registration_opens_at = datetime.fromisoformat(payload["registrationOpensAt"])
     if "registrationClosesAt" in payload:
-        event.registration_closes_at = datetime.fromisoformat(payload["registrationClosesAt"].replace("Z", "+00:00"))
+        event.registration_closes_at = datetime.fromisoformat(payload["registrationClosesAt"])
     if "programSelectionOpensAt" in payload:
-        event.program_selection_opens_at = datetime.fromisoformat(payload["programSelectionOpensAt"].replace("Z", "+00:00"))
+        event.program_selection_opens_at = datetime.fromisoformat(payload["programSelectionOpensAt"])
     if "programSelectionClosesAt" in payload:
-        event.program_selection_closes_at = datetime.fromisoformat(payload["programSelectionClosesAt"].replace("Z", "+00:00"))
+        event.program_selection_closes_at = datetime.fromisoformat(payload["programSelectionClosesAt"])
     if "capacity" in payload:
         event.capacity = payload["capacity"]
     if "maxGroupSize" in payload:
@@ -199,4 +222,4 @@ def patch_event(
     db.commit()
     db.refresh(event)
 
-    return serialize_event(event, current_user, db)
+    return serialize_event(event, current_user)

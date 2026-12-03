@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, date
-from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Header
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User, AuthToken
+from app.models import AuthToken, User
 
 router = APIRouter(tags=["auth"])
 
@@ -79,7 +79,7 @@ SEED_PERSONS = [
 
 
 def get_current_user(
-    authorization: Optional[str] = Header(None), db: Session = Depends(get_db)
+    authorization: str | None = Header(None), db: Session = Depends(get_db)
 ) -> User:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
@@ -103,8 +103,8 @@ def get_current_user(
 
 
 def get_optional_current_user(
-    authorization: Optional[str] = Header(None), db: Session = Depends(get_db)
-) -> Optional[User]:
+    authorization: str | None = Header(None), db: Session = Depends(get_db)
+) -> User | None:
     if not authorization or not authorization.startswith("Bearer "):
         return None
     try:
@@ -188,9 +188,8 @@ def auth_me(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/auth/logout", status_code=204)
-def auth_logout(authorization: Optional[str] = Header(None), db: Session = Depends(get_db)):
+def auth_logout(authorization: str | None = Header(None), db: Session = Depends(get_db)):
     if authorization and authorization.startswith("Bearer "):
         token = authorization.split(" ")[1]
         db.query(AuthToken).filter(AuthToken.token == token).delete()
         db.commit()
-    return None

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -76,7 +77,7 @@ def test_events_crud_and_access():
     events_res = client.get("/api/v1/events")
     assert events_res.status_code == 200
     events_data = events_res.json()
-    assert events_data["totalItems"] >= 1
+    assert events_data["total"] >= 1
     event_id = events_data["items"][0]["id"]
 
     # Get event detail
@@ -130,4 +131,55 @@ def test_test_support_endpoints():
     bulk_res = client.post("/api/v1/test/bulk-users", json={"count": 5, "eventId": event_id, "registered": False})
     assert bulk_res.status_code == 200
     assert len(bulk_res.json()["items"]) == 5
+
+
+def test_event_validation_rules():
+    admin_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-admin"})
+    admin_token = admin_login.json()["token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # capacity=0 should fail 422
+    bad_payload = {
+        "name": "Chybná akce",
+        "startDate": "2026-08-01",
+        "endDate": "2026-08-05",
+        "registrationOpensAt": "2026-01-01T00:00:00Z",
+        "registrationClosesAt": "2026-07-31T23:59:59Z",
+        "programSelectionOpensAt": "2026-02-01T00:00:00Z",
+        "programSelectionClosesAt": "2026-07-31T23:59:59Z",
+        "capacity": 0,
+        "maxGroupSize": 10,
+        "organizerUserIds": ["p-admin"],
+    }
+    res = client.post("/api/v1/events", json=bad_payload, headers=admin_headers)
+    assert res.status_code == 422
+
+    # organizerUserIds=[] should fail 422
+    bad_payload2 = dict(bad_payload)
+    bad_payload2["capacity"] = 50
+    bad_payload2["organizerUserIds"] = []
+    res2 = client.post("/api/v1/events", json=bad_payload2, headers=admin_headers)
+    assert res2.status_code == 422
+
+
+def test_pagination_and_pagemeta():
+    res = client.get("/api/v1/events?page=1&pageSize=1")
+    assert res.status_code == 200
+    data = res.json()
+    assert "page" in data
+    assert "pageSize" in data
+    assert "total" in data
+    assert data["pageSize"] == 1
+    assert len(data["items"]) == 1
+
+
+def test_problem_format_unauthenticated():
+    res = client.get("/api/v1/auth/me")
+    assert res.status_code == 401
+    assert res.headers["content-type"].startswith("application/problem+json")
+    data = res.json()
+    assert data["code"] == "UNAUTHENTICATED"
+    assert "status" in data
+    assert "title" in data
+
 
