@@ -26,6 +26,7 @@ interface EventItem {
 
 interface MockPerson {
   personId: string;
+  userId?: string;
   firstName: string;
   lastName: string;
   birthDate: string;
@@ -187,7 +188,7 @@ export default function App() {
       programSelectionClosesAt: '',
       capacity: '100',
       maxGroupSize: '15',
-      organizerUserIds: user ? [user.skautisPersonId] : ['p-admin'],
+      organizerUserIds: user ? [user.id] : [],
     });
     setShowCreateModal(true);
   };
@@ -205,7 +206,7 @@ export default function App() {
       programSelectionClosesAt: ev.programSelectionClosesAt ? ev.programSelectionClosesAt.slice(0, 16) : '',
       capacity: ev.capacity !== null ? String(ev.capacity) : '',
       maxGroupSize: ev.maxGroupSize !== null ? String(ev.maxGroupSize) : '',
-      organizerUserIds: ev.organizerUserIds || ['p-admin'],
+      organizerUserIds: ev.organizerUserIds || [],
     });
     setShowCreateModal(true);
   };
@@ -390,13 +391,13 @@ export default function App() {
                   </div>
                   {eventDetail.organizerUserIds && (
                     <div className="col-span-2">
-                      <span className="font-semibold text-slate-700">ID pořadatelů (organizerUserIds):</span> {eventDetail.organizerUserIds.join(', ')}
+                      <span className="font-semibold text-slate-700">ID pořadatelů (organizerUserIds UUID):</span> {eventDetail.organizerUserIds.join(', ')}
                     </div>
                   )}
                 </div>
                 <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 text-sm text-slate-700">
                   <p className="font-semibold mb-1">Informace k řezu SLICE-1:</p>
-                  <p>Infrastruktura, autentizace, správa akcí a výběr pořadatelů jsou aktivní.</p>
+                  <p>Infrastruktura, autentizace, správa akcí a výběr pořadatelů (UUID) jsou plně aktivní.</p>
                 </div>
               </div>
             ) : (
@@ -529,10 +530,11 @@ export default function App() {
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">Hlavní pořadatelé akce (US-F8.1 - min. 1)</label>
+                      <label className="block text-sm font-medium text-slate-700 mb-2">Hlavní pořadatelé akce (US-F8.1 - min. 1, UUID)</label>
                       <div className="space-y-2 max-h-40 overflow-y-auto border border-slate-200 rounded-lg p-3 bg-slate-50">
                         {mockPersons.map((p) => {
-                          const isSelected = eventForm.organizerUserIds.includes(p.personId);
+                          const organizerId = p.userId || '';
+                          const isSelected = organizerId ? eventForm.organizerUserIds.includes(organizerId) : false;
                           return (
                             <label key={p.personId} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                               <input
@@ -540,15 +542,16 @@ export default function App() {
                                 checked={isSelected}
                                 onChange={(e) => {
                                   const checked = e.target.checked;
+                                  if (!organizerId) return;
                                   if (checked) {
                                     setEventForm({
                                       ...eventForm,
-                                      organizerUserIds: [...eventForm.organizerUserIds, p.personId],
+                                      organizerUserIds: [...eventForm.organizerUserIds, organizerId],
                                     });
                                   } else {
                                     setEventForm({
                                       ...eventForm,
-                                      organizerUserIds: eventForm.organizerUserIds.filter((id) => id !== p.personId),
+                                      organizerUserIds: eventForm.organizerUserIds.filter((id) => id !== organizerId),
                                     });
                                   }
                                 }}
