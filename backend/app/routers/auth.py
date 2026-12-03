@@ -79,7 +79,7 @@ SEED_PERSONS = [
 
 
 def get_current_user(
-    authorization: str | None = Header(None), db: Session = Depends(get_db)
+    authorization: str | None = Header(None), db: Session = Depends(get_db)  # noqa: B008
 ) -> User:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
@@ -103,7 +103,7 @@ def get_current_user(
 
 
 def get_optional_current_user(
-    authorization: str | None = Header(None), db: Session = Depends(get_db)
+    authorization: str | None = Header(None), db: Session = Depends(get_db)  # noqa: B008
 ) -> User | None:
     if not authorization or not authorization.startswith("Bearer "):
         return None
@@ -114,12 +114,19 @@ def get_optional_current_user(
 
 
 @router.get("/auth/skautis-mock/persons")
-def list_skautis_mock_persons():
-    return {"items": SEED_PERSONS}
+def list_skautis_mock_persons(db: Session = Depends(get_db)):  # noqa: B008
+    items = []
+    for sp in SEED_PERSONS:
+        u = db.query(User).filter(User.skautis_person_id == sp["personId"]).first()
+        item = dict(sp)
+        if u:
+            item["userId"] = str(u.id)
+        items.append(item)
+    return {"items": items}
 
 
 @router.post("/auth/skautis-mock/login")
-def skautis_mock_login(payload: dict, db: Session = Depends(get_db)):
+def skautis_mock_login(payload: dict, db: Session = Depends(get_db)):  # noqa: B008
     person_id = payload.get("personId")
     if not person_id:
         raise HTTPException(status_code=422, detail="Missing personId")
@@ -128,7 +135,6 @@ def skautis_mock_login(payload: dict, db: Session = Depends(get_db)):
     if not seed_person:
         raise HTTPException(status_code=404, detail="Person not found in simulation")
 
-    # Find or create user
     user = db.query(User).filter(User.skautis_person_id == person_id).first()
     if not user:
         user = User(
@@ -174,7 +180,7 @@ def skautis_mock_login(payload: dict, db: Session = Depends(get_db)):
 
 
 @router.get("/auth/me")
-def auth_me(current_user: User = Depends(get_current_user)):
+def auth_me(current_user: User = Depends(get_current_user)):  # noqa: B008
     return {
         "user": {
             "id": str(current_user.id),
@@ -188,7 +194,7 @@ def auth_me(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/auth/logout", status_code=204)
-def auth_logout(authorization: str | None = Header(None), db: Session = Depends(get_db)):
+def auth_logout(authorization: str | None = Header(None), db: Session = Depends(get_db)):  # noqa: B008
     if authorization and authorization.startswith("Bearer "):
         token = authorization.split(" ")[1]
         db.query(AuthToken).filter(AuthToken.token == token).delete()

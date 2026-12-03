@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import secrets
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -21,10 +21,9 @@ def check_test_env():
 
 
 @router.post("/reset")
-def test_reset(db: Session = Depends(get_db)):
+def test_reset(db: Session = Depends(get_db)):  # noqa: B008
     check_test_env()
 
-    # Clear tables in order
     db.query(AuthToken).delete()
     db.query(Registration).delete()
     db.query(Group).delete()
@@ -34,7 +33,6 @@ def test_reset(db: Session = Depends(get_db)):
     db.query(User).delete()
     db.commit()
 
-    # Seed event with fixed UUID
     event_id = uuid.UUID("11111111-1111-4111-8111-111111111111")
     event = Event(
         id=event_id,
@@ -52,7 +50,6 @@ def test_reset(db: Session = Depends(get_db)):
     db.add(event)
     db.commit()
 
-    # Seed users
     user_ids = {}
     for sp in SEED_PERSONS:
         u = User(
@@ -69,7 +66,6 @@ def test_reset(db: Session = Depends(get_db)):
         db.commit()
         db.refresh(u)
 
-        # map role key
         role_key = sp["personId"].replace("p-", "")
         user_ids[role_key] = str(u.id)
 
@@ -78,7 +74,6 @@ def test_reset(db: Session = Depends(get_db)):
 
     db.commit()
 
-    # Seed group "Lisky"
     group_id = uuid.uuid4()
     group = Group(
         id=group_id,
@@ -89,7 +84,6 @@ def test_reset(db: Session = Depends(get_db)):
     db.add(group)
     db.commit()
 
-    # Seed programs
     prog_ids = {}
     programs_data = [
         ("lanove", "Lanové centrum", datetime(2026, 7, 2, 9, 0, 0), datetime(2026, 7, 2, 12, 0, 0), 20),
@@ -124,7 +118,7 @@ def test_reset(db: Session = Depends(get_db)):
 
 
 @router.post("/login-as")
-def test_login_as(payload: dict, db: Session = Depends(get_db)):
+def test_login_as(payload: dict, db: Session = Depends(get_db)):  # noqa: B008
     check_test_env()
     email = payload.get("email")
     if not email:
@@ -152,7 +146,7 @@ def test_login_as(payload: dict, db: Session = Depends(get_db)):
 
 
 @router.post("/bulk-users")
-def test_bulk_users(payload: dict, db: Session = Depends(get_db)):
+def test_bulk_users(payload: dict, db: Session = Depends(get_db)):  # noqa: B008
     check_test_env()
     count = payload.get("count", 1)
     event_id_str = payload.get("eventId")
@@ -172,7 +166,7 @@ def test_bulk_users(payload: dict, db: Session = Depends(get_db)):
 
     items = []
     for i in range(count):
-        idx = int(datetime.utcnow().timestamp() * 1000) + i
+        idx = int(datetime.now(UTC).timestamp() * 1000) + i
         email = f"bulkuser{idx}@skaut.cz"
         skautis_id = f"p-bulk-{idx}"
         u = User(
@@ -196,7 +190,6 @@ def test_bulk_users(payload: dict, db: Session = Depends(get_db)):
 
         reg_id = None
         if registered:
-            # Create a simple registration if needed in slice 1 or leave null
             pass
 
         items.append({

@@ -183,3 +183,56 @@ def test_problem_format_unauthenticated():
     assert "title" in data
 
 
+def test_organizer_workflow():
+    admin_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-admin"})
+    admin_token = admin_login.json()["token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # Fetch mock persons to get UUIDs
+    persons_res = client.get("/api/v1/auth/skautis-mock/persons")
+    persons = persons_res.json()["items"]
+    org_person = next(p for p in persons if p["personId"] == "p-organizer")
+    medic_person = next(p for p in persons if p["personId"] == "p-medic")
+    org_uuid = org_person["userId"]
+    medic_uuid = medic_person["userId"]
+
+    # Create event with another organizer (Ota Pořadatel)
+    payload = {
+        "name": "Pořadatelská akce",
+        "startDate": "2026-09-01",
+        "endDate": "2026-09-05",
+        "registrationOpensAt": "2026-01-01T00:00:00Z",
+        "registrationClosesAt": "2026-08-31T23:59:59Z",
+        "programSelectionOpensAt": "2026-02-01T00:00:00Z",
+        "programSelectionClosesAt": "2026-08-31T23:59:59Z",
+        "capacity": 50,
+        "maxGroupSize": 10,
+        "organizerUserIds": [org_uuid],
+    }
+    create_res = client.post("/api/v1/events", json=payload, headers=admin_headers)
+    assert create_res.status_code == 201
+    created = create_res.json()
+    event_id = created["id"]
+    assert org_uuid in created["organizerUserIds"]
+
+    # Replace organizer with medic (MUDr. Zdravotníková)
+    patch_res = client.patch(
+        f"/api/v1/events/{event_id}",
+        json={"organizerUserIds": [medic_uuid]},
+        headers=admin_headers,
+    )
+    assert patch_res.status_code == 200
+    patched = patch_res.json()
+    assert medic_uuid in patched["organizerUserIds"]
+    assert org_uuid not in patched["organizerUserIds"]
+
+    # Try setting empty organizerUserIds -> should fail 422
+    bad_patch = client.patch(
+        f"/api/v1/events/{event_id}",
+        json={"organizerUserIds": []},
+        headers=admin_headers,
+    )
+    assert bad_patch.status_code == 422
+
+
+

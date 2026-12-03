@@ -44,8 +44,8 @@ def serialize_event(event: Event, current_user: User | None = None) -> dict:
 def list_events(
     page: int = Query(1, ge=1),
     pageSize: int = Query(20, ge=1, le=200),
-    db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User | None = Depends(get_optional_current_user),  # noqa: B008
 ):
     query = db.query(Event).order_by(Event.start_date.asc())
     total = query.count()
@@ -65,8 +65,8 @@ def list_events(
 @router.post("", status_code=201)
 def create_event(
     payload: dict,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
 ):
     if not current_user.is_admin:
         raise HTTPException(
@@ -133,8 +133,8 @@ def create_event(
 @router.get("/{eventId}")
 def get_event(
     eventId: str,
-    db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_optional_current_user),
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User | None = Depends(get_optional_current_user),  # noqa: B008
 ):
     try:
         ev_uuid = uuid.UUID(eventId)
@@ -152,8 +152,8 @@ def get_event(
 def patch_event(
     eventId: str,
     payload: dict,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
 ):
     try:
         ev_uuid = uuid.UUID(eventId)
