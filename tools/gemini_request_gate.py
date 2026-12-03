@@ -21,6 +21,9 @@ MODEL = 'gemini-3.5-flash-lite'
 BASE_URL = 'http://127.0.0.1:8108/v1alpha'
 INTERVAL = 5.1  # 12 RPM, within methodology's ~5-12 RPM and account's 15 RPM.
 DAILY_LIMIT = 500
+TOKEN_LIMIT = 250000
+TOKEN_WINDOW_SECONDS = 65.0  # Reserve the entire TPM allowance per request; no guessed tokenizer.
+
 PROTOCOL = 'gemini-request-gate-v1'
 SOURCE_SHA = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 ALLOWED_PATH = re.compile(r'/v1(?:alpha|beta)/models/gemini-3\.5-flash-lite:generateContent\Z')
@@ -63,9 +66,9 @@ class Gate:
     def reserve(self, request_id, conversation_id=None):
         with self.lock:
             now = self.clock()
-            wait = max(0, (self.state['last_start'] or 0) + INTERVAL - now)
+            wait = max(0, (self.state['last_start'] or 0) + INTERVAL - now, self.state.get('token_window_until', 0) - now)
             if wait:
-                self.log('throttle_wait', request_id=request_id, seconds=round(wait, 6), conversation_id=conversation_id)
+                self.log('throttle_wait', request_id=request_id, seconds=round(wait, 6), conversation_id=conversation_id, reason='rpm_or_full_tpm_reservation', reserved_input_tokens=TOKEN_LIMIT)
                 self.sleep(wait)
             now = self.clock()
             day = self.day(now)
@@ -75,6 +78,7 @@ class Gate:
                 self.log('RATE_LIMIT_PAUSE', request_id=request_id, reason='daily_quota_exhausted', conversation_id=conversation_id)
                 raise DailyLimit
             self.state['last_start'] = now
+            self.state['token_window_until'] = now + TOKEN_WINDOW_SECONDS
             self.state['attempts'] += 1
             self.save()
             # Persist BEFORE sending: interrupted/in-flight attempts remain counted.
@@ -112,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != '/health':
             self.reply(404, b'{}')
             return
-        self.reply(200, json.dumps({'protocol': PROTOCOL, 'source_sha256': SOURCE_SHA, 'interval_seconds': INTERVAL, 'rpm': 12, 'account_rpm_limit': 15, 'daily_limit': DAILY_LIMIT, 'model': MODEL}).encode())
+        self.reply(200, json.dumps({'protocol': PROTOCOL, 'source_sha256': SOURCE_SHA, 'interval_seconds': INTERVAL, 'rpm': 12, 'account_rpm_limit': 15, 'input_tpm_limit': TOKEN_LIMIT, 'token_reservation_per_request': TOKEN_LIMIT, 'token_window_seconds': TOKEN_WINDOW_SECONDS, 'daily_limit': DAILY_LIMIT, 'model': MODEL}).encode())
 
     def do_POST(self):
         if not ALLOWED_PATH.fullmatch(self.path):
@@ -148,6 +152,7 @@ class Handler(BaseHTTPRequestHandler):
             error.close()
         except (urllib.error.URLError, TimeoutError, OSError):
             status, result, retry_after = 503, b'{"error":{"code":503,"message":"Gateway upstream transport error; outcome may be unknown."}}', None
+        provider_status = status
         usage = None
         if status == 200:
             try:
@@ -165,8 +170,22 @@ class Handler(BaseHTTPRequestHandler):
                 result = json.dumps(parsed).encode()
             except (ValueError, KeyError, TypeError):
                 result = b'{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"insufficient_quota: provider daily quota exhausted."}}'
+        if status == 429 and not daily_quota(result):
+            # Gemini/LiteLLM misclassifies some quota messages as BadRequest.
+            # Preserve the payload, but expose a retryable transport status.
+            try:
+                parsed = json.loads(result)
+                parsed['error']['code'] = 503
+                parsed['error']['status'] = 'UNAVAILABLE'
+                parsed['error']['message'] = 'Temporary upstream HTTP 429; retry after token window. ' + parsed['error'].get('message', '')
+                result = json.dumps(parsed).encode()
+            except (ValueError, KeyError, TypeError):
+                result = b'{"error":{"code":503,"message":"Temporary upstream HTTP 429"}}'
+            status, retry_after = 503, '65'
         with gate.lock:
-            gate.log('request_end', request_id=identity, conversation_id=conversation, http_status=status, elapsed_seconds=round(time.monotonic()-started, 6), usage_metadata=usage)
+            gate.state['token_window_until'] = gate.clock() + TOKEN_WINDOW_SECONDS
+            gate.save()
+            gate.log('request_end', request_id=identity, conversation_id=conversation, http_status=provider_status, downstream_http_status=status, elapsed_seconds=round(time.monotonic()-started, 6), usage_metadata=usage)
         self.reply(status, result, retry_after)
 
 

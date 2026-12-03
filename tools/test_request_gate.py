@@ -60,6 +60,34 @@ class GateTests(unittest.TestCase):
         self.gate.path.write_text('{bad json')
         with self.assertRaises(ValueError):
             self.load()
+    def test_full_token_budget_survives_restart(self):
+        self.gate.reserve('a')
+        first = self.clock.now
+        self.load().reserve('b')
+        self.assertGreaterEqual(self.clock.now-first, 65)
+    def test_transient_token_429_is_retryable_and_journal_keeps_429(self):
+        server = gate_module.ThreadingHTTPServer(('127.0.0.1', 0), gate_module.Handler)
+        server.gate = self.gate
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        class FakeUpstream:
+            def open(self, request, timeout):
+                raise urllib.error.HTTPError(request.full_url, 429, 'quota', {}, io.BytesIO(b'{"error":{"code":429,"message":"GenerateContentInputTokensPerModelPerMinute-FreeTier"}}'))
+        connection = http.client.HTTPConnection(*server.server_address, timeout=5)
+        try:
+            with patch.object(gate_module.urllib.request, 'build_opener', return_value=FakeUpstream()):
+                connection.request('POST','/v1alpha/models/gemini-3.5-flash-lite:generateContent',b'{}',{'x-goog-api-key':'synthetic'})
+                response=connection.getresponse()
+                self.assertEqual(response.status,503)
+                self.assertEqual(response.getheader('Retry-After'),'65')
+                self.assertEqual(json.loads(response.read())['error']['code'],503)
+            records=[json.loads(line) for line in self.gate.journal.read_text().splitlines()]
+            end=next(x for x in records if x['kind']=='request_end')
+            self.assertEqual(end['http_status'],429)
+            self.assertEqual(end['downstream_http_status'],503)
+            self.assertIsNone(self.gate.state['blocked_day'])
+        finally:
+            connection.close(); server.shutdown(); server.server_close(); thread.join()
     def test_http_forwarding_redaction_and_daily_429(self):
         server = gate_module.ThreadingHTTPServer(('127.0.0.1', 0), gate_module.Handler)
         server.gate = self.gate
