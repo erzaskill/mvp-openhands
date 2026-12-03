@@ -1,0 +1,110 @@
+{
+  "project": "Registrační systém akcí pro skauty (Junák - český skaut)",
+  "variant": "C",
+  "version": "1.0.0",
+  "description": "MVP backlog organized into vertical functional slices covering all Must and Should user stories and 100% of OpenAPI endpoints.",
+  "slices": [
+    {
+      "sliceId": "SLICE-1",
+      "title": "Základní infrastruktura, SkautIS simulace, Autentizace & Správa akcí",
+      "description": "End-to-end slice establishing base project structure, database connection, SkautIS simulation login, token auth, middleware, health endpoints, event creation and management.",
+      "userStories": ["US-F1.1", "US-F1.2", "US-F8.1", "US-F2.3", "US-F2.5"],
+      "apiEndpoints": [
+        "GET /health",
+        "GET /auth/skautis-mock/persons",
+        "POST /auth/skautis-mock/login",
+        "GET /auth/me",
+        "POST /auth/logout",
+        "GET /events",
+        "POST /events",
+        "GET /events/{eventId}",
+        "PATCH /events/{eventId}",
+        "POST /test/reset",
+        "POST /test/login-as",
+        "POST /test/bulk-users"
+      ],
+      "dependencies": [],
+      "verification": "Pytest integration tests for auth & events; frontend login flow test; health check verification.",
+      "risks": ["Mock state consistency across tests", "Token expiration / middleware session handling"]
+    },
+    {
+      "sliceId": "SLICE-2",
+      "title": "Registrace jednotlivce, Unikátní kód, Kategorie údajů & Úprava údajů",
+      "description": "End-to-end slice implementing individual registration across 4 data categories (basic, contact, health, diet), unique 8-character registration code generation, duplicate prevention, and profile editing.",
+      "userStories": ["US-F2.1", "US-F2.2", "US-F2.4", "US-F3.1", "US-F3.2"],
+      "apiEndpoints": [
+        "POST /events/{eventId}/registrations",
+        "GET /events/{eventId}/registrations",
+        "GET /events/{eventId}/registrations/me",
+        "PATCH /events/{eventId}/registrations/me"
+      ],
+      "dependencies": ["SLICE-1"],
+      "verification": "Pytest tests for 4-category validation, unique 8-char code uniqueness & format, duplicate submission prevention, and self-editing.",
+      "risks": ["Data validation rules complexity for phone/email/birthdate", "Uniqueness constraint enforcement under concurrency"]
+    },
+    {
+      "sliceId": "SLICE-3",
+      "title": "Skupiny, Vedoucí a Pravidlo pro nezletilé",
+      "description": "End-to-end slice implementing group creation with join codes, joining groups, member management, max group size, and mandatory minor protection rules (awaiting_group status).",
+      "userStories": ["US-F4.1", "US-F4.2", "US-F4.3", "US-F4.4", "US-F5.1", "US-F5.2"],
+      "apiEndpoints": [
+        "POST /events/{eventId}/groups",
+        "GET /events/{eventId}/groups",
+        "POST /events/{eventId}/groups/join",
+        "GET /events/{eventId}/groups/{groupId}",
+        "DELETE /events/{eventId}/groups/{groupId}/members/{registrationId}"
+      ],
+      "dependencies": ["SLICE-2"],
+      "verification": "Pytest tests for group creation, join code validation, minor age calculation against event start date, awaiting_group status blocking, adult leader validation, and member removal.",
+      "risks": ["Age calculation edge cases around event start date", "Minor status transitions when leader removes a member"]
+    },
+    {
+      "sliceId": "SLICE-4",
+      "title": "Role, Oprávnění (RBAC) & Administrace / Přehled účastníků",
+      "description": "End-to-end slice implementing Role-Based Access Control (RBAC) across data categories on the server and UI, role assignment by organizers, and participant overview table with filtering, search, and minor-without-group tracking.",
+      "userStories": ["US-F6.1", "US-F6.2", "US-F8.2", "US-F8.3"],
+      "apiEndpoints": [
+        "GET /events/{eventId}/registrations/{registrationId}",
+        "PUT /events/{eventId}/registrations/{registrationId}/roles"
+      ],
+      "dependencies": ["SLICE-3"],
+      "verification": "Pytest tests verifying 403 Forbidden on unauthorized data categories (e.g. dietary/health access restrictions), role assignment endpoints, search/filter queries, and performance under 2000 registrations (<1s p95).",
+      "risks": ["Complex RBAC matrix enforcement across nested payloads", "Database query performance with text search and filters"]
+    },
+    {
+      "sliceId": "SLICE-5",
+      "title": "Programy s kapacitou, Přihlašování, Kolize & Harmonogram",
+      "description": "End-to-end slice implementing program creation/editing, public program overview, program sign-up/sign-out with time overlap checks, zero-oversubscription concurrency protection via database transactions, personal schedule, and occupancy overview.",
+      "userStories": ["US-F7.1", "US-F7.2", "US-F7.3", "US-F7.4", "US-F7.5", "US-F7.6"],
+      "apiEndpoints": [
+        "GET /events/{eventId}/programs",
+        "POST /events/{eventId}/programs",
+        "GET /events/{eventId}/programs/occupancy",
+        "GET /events/{eventId}/programs/{programId}",
+        "PATCH /events/{eventId}/programs/{programId}",
+        "DELETE /events/{eventId}/programs/{programId}",
+        "GET /events/{eventId}/programs/{programId}/signups",
+        "POST /events/{eventId}/programs/{programId}/signups/me",
+        "DELETE /events/{eventId}/programs/{programId}/signups/me",
+        "GET /events/{eventId}/registrations/me/schedule"
+      ],
+      "dependencies": ["SLICE-4"],
+      "verification": "Pytest load/concurrency test (e.g. 300 simultaneous requests for capacity 20 program ensuring exactly 20 signups), time overlap validation, schedule generation, and occupancy counts.",
+      "risks": ["PostgreSQL row-level locking deadlocks or contention under high concurrent signup load", "Time overlap range query accuracy"]
+    },
+    {
+      "sliceId": "SLICE-6",
+      "title": "Exporty dat & Historie operací (Audit Log)",
+      "description": "End-to-end slice implementing selective column CSV data exports in UTF-8 with filters, and comprehensive audit log recording all mutations, exports, and role changes without storing sensitive health data values.",
+      "userStories": ["US-F8.4", "US-F9.1", "US-F9.2"],
+      "apiEndpoints": [
+        "GET /events/{eventId}/exports/columns",
+        "POST /events/{eventId}/exports",
+        "GET /events/{eventId}/audit-log"
+      ],
+      "dependencies": ["SLICE-5"],
+      "verification": "Pytest tests for selective export column validation and UTF-8 CSV generation, audit log entry creation on every mutation/export, sensitive data omission check, and audit log filtering.",
+      "risks": ["Audit log verbosity and performance on large tables", "CSV escaping and Czech diakritika encoding correctness"]
+    }
+  ]
+}
