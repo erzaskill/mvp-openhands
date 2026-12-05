@@ -297,3 +297,46 @@ def test_concurrent_registrations_capacity_and_duplicates():
     # Check event registered count is exactly 3
     detail_res = client.get(f"/api/v1/events/{event_id}")
     assert detail_res.json()["registeredCount"] == 3
+
+
+def test_patch_registration_closed():
+    admin_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-admin"})
+    admin_token = admin_login.json()["token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    event_payload = {
+        "name": "Akce s uzávěrkou",
+        "startDate": "2027-08-01",
+        "endDate": "2027-08-05",
+        "registrationOpensAt": "2026-01-01T00:00:00Z",
+        "registrationClosesAt": "2027-12-31T23:59:59Z",
+        "programSelectionOpensAt": "2026-02-01T00:00:00Z",
+        "programSelectionClosesAt": "2027-12-31T23:59:59Z",
+        "capacity": 100,
+        "maxGroupSize": 10,
+        "organizerUserIds": [admin_login.json()["user"]["id"]],
+    }
+    ev_res = client.post("/api/v1/events", json=event_payload, headers=admin_headers)
+    assert ev_res.status_code == 201
+    event_id = ev_res.json()["id"]
+
+    part_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-participant"})
+    part_token = part_login.json()["token"]
+    part_headers = {"Authorization": f"Bearer {part_token}"}
+
+    reg_payload = {
+        "role": "participant",
+        "groupCode": None,
+        "data": {
+            "basic": {"firstName": "Jan", "lastName": "Novák", "birthDate": "1995-05-15"},
+            "contact": {"email": "jan@example.com", "phone": "+420123456789"},
+        },
+    }
+    r = client.post(f"/api/v1/events/{event_id}/registrations", json=reg_payload, headers=part_headers)
+    assert r.status_code == 201
+
+    client.patch(f"/api/v1/events/{event_id}", json={"registrationClosesAt": "2020-01-01T00:00:00Z"}, headers=admin_headers)
+
+    patch_res = client.patch(f"/api/v1/events/{event_id}/registrations/me", json={"data": {"basic": {"firstName": "Změna"}}}, headers=part_headers)
+    assert patch_res.status_code == 409
+    assert patch_res.json()["code"] == "REGISTRATION_CLOSED"

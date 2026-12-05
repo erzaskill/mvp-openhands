@@ -124,6 +124,14 @@ export default function App() {
     }
   }, [selectedEventId, token]);
 
+  const isRegistrationOpen = eventDetail ? new Date() <= new Date(eventDetail.registrationClosesAt) : true;
+
+  useEffect(() => {
+    if (!isRegistrationOpen) {
+      setIsEditingReg(false);
+    }
+  }, [isRegistrationOpen]);
+
   const fetchMyRegistration = async (eventId: string) => {
     try {
       const res = await fetch(`${API_BASE}/events/${eventId}/registrations/me`, {
@@ -609,12 +617,18 @@ export default function App() {
                             <div className="text-xs text-amber-700 mt-1">Důvod blokování: {myRegistration.blockingReasons.join(', ')}</div>
                           )}
                         </div>
-                        <button
-                          onClick={() => setIsEditingReg(!isEditingReg)}
-                          className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition shadow-sm"
-                        >
-                          {isEditingReg ? 'Zavřít úpravy' : 'Upravit mé údaje (US-F2.4)'}
-                        </button>
+                        {isRegistrationOpen ? (
+                          <button
+                            onClick={() => setIsEditingReg(!isEditingReg)}
+                            className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition shadow-sm"
+                          >
+                            {isEditingReg ? 'Zavřít úpravy' : 'Upravit mé údaje (US-F2.4)'}
+                          </button>
+                        ) : (
+                          <span className="text-xs bg-amber-100 text-amber-800 px-3 py-1.5 rounded-lg font-medium">
+                            🔒 Registrace je uzavřena – údaje jsou pouze pro čtení (US-F2.4 AK2)
+                          </span>
+                        )}
                       </div>
 
                       {!isEditingReg ? (
