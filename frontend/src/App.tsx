@@ -124,7 +124,16 @@ export default function App() {
     }
   }, [selectedEventId, token]);
 
-  const isRegistrationOpen = eventDetail ? new Date() <= new Date(eventDetail.registrationClosesAt) : true;
+  const [currentTime, setCurrentTime] = useState(new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const isRegistrationOpen = eventDetail ? currentTime <= new Date(eventDetail.registrationClosesAt) : true;
 
   useEffect(() => {
     if (!isRegistrationOpen) {
