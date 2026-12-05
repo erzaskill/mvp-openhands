@@ -724,6 +724,39 @@ export default function App() {
                               />
                             </div>
                           </div>
+                          <div className="border-t border-slate-200 pt-3">
+                            <div className="text-xs font-bold text-emerald-800 uppercase tracking-wide mb-2">4. Stravovací omezení</div>
+                            <div className="flex items-center gap-4 text-sm mb-2">
+                              {['vegetarian', 'vegan', 'gluten_free', 'lactose_free', 'other'].map((opt) => (
+                                <label key={opt} className="flex items-center gap-1.5 cursor-pointer text-xs">
+                                  <input
+                                    type="checkbox"
+                                    checked={regForm.dietRestrictions.includes(opt)}
+                                    onChange={(e) => {
+                                      const checked = e.target.checked;
+                                      if (checked) {
+                                        setRegForm({ ...regForm, dietRestrictions: [...regForm.dietRestrictions, opt] });
+                                      } else {
+                                        setRegForm({ ...regForm, dietRestrictions: regForm.dietRestrictions.filter((r) => r !== opt) });
+                                      }
+                                    }}
+                                    className="rounded text-emerald-600"
+                                  />
+                                  <span className="capitalize">{opt.replace('_', ' ')}</span>
+                                </label>
+                              ))}
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Poznámka ke stravování</label>
+                              <input
+                                type="text"
+                                value={regForm.dietNote}
+                                onChange={(e) => setRegForm({ ...regForm, dietNote: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                              />
+                            </div>
+                          </div>
+
                           <div className="flex justify-end gap-2">
                             <button
                               type="button"

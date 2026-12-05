@@ -3,9 +3,10 @@ from __future__ import annotations
 import re
 import secrets
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -71,6 +72,62 @@ def validate_registration_data(data: dict):
             errors.append({"field": "data.contact.email", "code": "INVALID_FORMAT", "message": "Neplatný formát e-mailu"})
         if not phone or not isinstance(phone, str) or not PHONE_REGEX.match(phone):
             errors.append({"field": "data.contact.phone", "code": "INVALID_FORMAT", "message": "Neplatný formát telefonu"})
+
+    if errors:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "type": "about:blank",
+                "status": 422,
+                "code": "VALIDATION_ERROR",
+                "title": "Neplatný vstup",
+                "detail": "Validace vstupních dat selhala",
+                "errors": errors,
+            },
+        )
+
+
+def validate_registration_patch_data(data: dict):
+    errors = []
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=422, detail="Missing data object")
+
+    if "basic" in data and data["basic"] is not None:
+        basic = data["basic"]
+        if "firstName" in basic:
+            fn = basic["firstName"]
+            if not fn or not isinstance(fn, str) or len(fn.strip()) == 0:
+                errors.append({"field": "data.basic.firstName", "code": "REQUIRED", "message": "Chybí jméno"})
+            elif len(fn) > 100:
+                errors.append({"field": "data.basic.firstName", "code": "TOO_LONG", "message": "Jméno je příliš dlouhé"})
+        if "lastName" in basic:
+            ln = basic["lastName"]
+            if not ln or not isinstance(ln, str) or len(ln.strip()) == 0:
+                errors.append({"field": "data.basic.lastName", "code": "REQUIRED", "message": "Chybí příjmení"})
+            elif len(ln) > 100:
+                errors.append({"field": "data.basic.lastName", "code": "TOO_LONG", "message": "Příjmení je příliš dlouhé"})
+        if "birthDate" in basic:
+            bd = basic["birthDate"]
+            if not bd:
+                errors.append({"field": "data.basic.birthDate", "code": "REQUIRED", "message": "Chybí datum narození"})
+            else:
+                try:
+                    b_date = datetime.strptime(bd, "%Y-%m-%d").date()
+                    if b_date > date.today():
+                        errors.append({"field": "data.basic.birthDate", "code": "IN_FUTURE", "message": "Datum narození nesmí být v budoucnosti"})
+                except ValueError:
+                    errors.append({"field": "data.basic.birthDate", "code": "INVALID_FORMAT", "message": "Neplatný formát data narození"})
+
+    if "contact" in data and data["contact"] is not None:
+        contact = data["contact"]
+        if "email" in contact:
+            email = contact["email"]
+            if not email or not isinstance(email, str) or not EMAIL_REGEX.match(email):
+                errors.append({"field": "data.contact.email", "code": "INVALID_FORMAT", "message": "Neplatný formát e-mailu"})
+        if "phone" in contact:
+            phone = contact["phone"]
+            if not phone or not isinstance(phone, str) or not PHONE_REGEX.match(phone):
+                errors.append({"field": "data.contact.phone", "code": "INVALID_FORMAT", "message": "Neplatný formát telefonu"})
 
     if errors:
         raise HTTPException(
@@ -168,6 +225,8 @@ def create_registration(
     except ValueError:
         raise HTTPException(status_code=404, detail="Neplatné ID akce")
 
+    db.execute(text("LOCK TABLE registrations IN EXCLUSIVE MODE"))
+
     event = db.query(Event).filter(Event.id == ev_uuid).first()
     if not event:
         raise HTTPException(status_code=404, detail="Akce nenalezena")
@@ -189,7 +248,7 @@ def create_registration(
             },
         )
 
-    now = datetime.utcnow()
+    now = datetime.now(UTC).replace(tzinfo=None)
     if now < event.registration_opens_at or now > event.registration_closes_at:
         raise HTTPException(
             status_code=409,
@@ -370,7 +429,7 @@ def patch_my_registration(
     if not reg:
         raise HTTPException(status_code=404, detail="Registrace nenalezena")
 
-    now = datetime.utcnow()
+    now = datetime.now(UTC).replace(tzinfo=None)
     if now > event.registration_closes_at:
         raise HTTPException(
             status_code=409,
@@ -383,6 +442,7 @@ def patch_my_registration(
         )
 
     data = payload.get("data", {})
+    validate_registration_patch_data(data)
     changed_fields = []
 
     if "basic" in data:

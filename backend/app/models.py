@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
@@ -90,6 +91,7 @@ class Group(Base):
 
 class Registration(Base):
     __tablename__ = "registrations"
+    __table_args__ = (UniqueConstraint("event_id", "user_id", name="uq_event_user_registration"),)
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     event_id = Column(UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), nullable=False)

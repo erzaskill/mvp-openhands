@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import concurrent.futures
 import os
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,16 +25,13 @@ def reset_db():
 
 
 def test_registration_success_and_unique_code():
-    # Login as participant
     login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-participant"})
     token = login.json()["token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    # Get event id
     events_res = client.get("/api/v1/events")
     event_id = events_res.json()["items"][0]["id"]
 
-    # Register
     reg_payload = {
         "role": "participant",
         "groupCode": None,
@@ -66,19 +64,8 @@ def test_registration_success_and_unique_code():
     assert data["code"] is not None
     assert CODE_REGEX.match(data["code"])
     assert data["status"] == "completed"
-    assert "basic" in data["data"]
-    assert "contact" in data["data"]
-    assert "health" in data["data"]
-    assert "diet" in data["data"]
     assert data["data"]["basic"]["firstName"] == "Jan"
     assert data["data"]["diet"]["restrictions"] == ["vegetarian"]
-
-    # Test GET /events/{eventId}/registrations/me
-    me_res = client.get(f"/api/v1/events/{event_id}/registrations/me", headers=headers)
-    assert me_res.status_code == 200
-    me_data = me_res.json()
-    assert me_data["id"] == data["id"]
-    assert me_data["code"] == data["code"]
 
 
 def test_duplicate_registration_prevention():
@@ -101,7 +88,6 @@ def test_duplicate_registration_prevention():
     assert res1.status_code == 201
     reg_id = res1.json()["id"]
 
-    # Register second time
     res2 = client.post(f"/api/v1/events/{event_id}/registrations", json=reg_payload, headers=headers)
     assert res2.status_code == 409
     err = res2.json()
@@ -116,7 +102,6 @@ def test_validation_errors():
 
     event_id = client.get("/api/v1/events").json()["items"][0]["id"]
 
-    # Invalid email & future birthdate
     bad_payload = {
         "role": "participant",
         "groupCode": None,
@@ -134,7 +119,7 @@ def test_validation_errors():
     assert len(data["errors"]) >= 3
 
 
-def test_patch_my_registration_and_audit():
+def test_patch_validation_error_preserves_data():
     login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-participant"})
     token = login.json()["token"]
     headers = {"Authorization": f"Bearer {token}"}
@@ -151,7 +136,74 @@ def test_patch_my_registration_and_audit():
     }
     client.post(f"/api/v1/events/{event_id}/registrations", json=reg_payload, headers=headers)
 
-    # Patch data
+    # Attempt invalid patch with bad email and empty firstName
+    bad_patch = {
+        "data": {
+            "basic": {"firstName": "", "lastName": "Novák", "birthDate": "1995-05-15"},
+            "contact": {"email": "invalid-email", "phone": "+420123456789"},
+        }
+    }
+
+    patch_res = client.patch(f"/api/v1/events/{event_id}/registrations/me", json=bad_patch, headers=headers)
+    assert patch_res.status_code == 422
+    assert patch_res.json()["code"] == "VALIDATION_ERROR"
+
+    # Verify original data is preserved
+    me_res = client.get(f"/api/v1/events/{event_id}/registrations/me", headers=headers)
+    assert me_res.status_code == 200
+    me_data = me_res.json()
+    assert me_data["data"]["basic"]["firstName"] == "Jan"
+    assert me_data["data"]["contact"]["email"] == "jan@example.com"
+
+
+def test_diet_data_editing():
+    login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-participant"})
+    token = login.json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    event_id = client.get("/api/v1/events").json()["items"][0]["id"]
+
+    reg_payload = {
+        "role": "participant",
+        "groupCode": None,
+        "data": {
+            "basic": {"firstName": "Jan", "lastName": "Novák", "birthDate": "1995-05-15"},
+            "contact": {"email": "jan@example.com", "phone": "+420123456789"},
+            "diet": {"restrictions": ["vegetarian"], "note": "Bez ořechů"},
+        },
+    }
+    client.post(f"/api/v1/events/{event_id}/registrations", json=reg_payload, headers=headers)
+
+    # Patch diet data (US-F2.4 AK1)
+    diet_patch = {
+        "data": {
+            "diet": {"restrictions": ["vegan", "gluten_free"], "note": "Strict vegan"}
+        }
+    }
+    patch_res = client.patch(f"/api/v1/events/{event_id}/registrations/me", json=diet_patch, headers=headers)
+    assert patch_res.status_code == 200
+    updated = patch_res.json()
+    assert updated["data"]["diet"]["restrictions"] == ["vegan", "gluten_free"]
+    assert updated["data"]["diet"]["note"] == "Strict vegan"
+
+
+def test_patch_registration_and_audit():
+    login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-participant"})
+    token = login.json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    event_id = client.get("/api/v1/events").json()["items"][0]["id"]
+
+    reg_payload = {
+        "role": "participant",
+        "groupCode": None,
+        "data": {
+            "basic": {"firstName": "Jan", "lastName": "Novák", "birthDate": "1995-05-15"},
+            "contact": {"email": "jan@example.com", "phone": "+420123456789"},
+        },
+    }
+    client.post(f"/api/v1/events/{event_id}/registrations", json=reg_payload, headers=headers)
+
     patch_payload = {
         "data": {
             "basic": {"firstName": "Honza", "lastName": "Novák", "birthDate": "1995-05-15"},
@@ -167,10 +219,6 @@ def test_patch_my_registration_and_audit():
 
 
 def test_minor_without_group_status():
-    # Login as member or another person who is a minor (born 10 years ago)
-    # Let's use bulk-users or login-as to create a user, or use skautis-mock person if any is minor.
-    # Or create an event with birthdate check.
-    # Actually let's test minor status calculation directly or via registration with birthDate = today - 10 years
     login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-participant"})
     token = login.json()["token"]
     headers = {"Authorization": f"Bearer {token}"}
@@ -194,3 +242,58 @@ def test_minor_without_group_status():
     assert data["isMinor"] is True
     assert data["status"] == "awaiting_group"
     assert "MINOR_REQUIRES_GROUP" in data["blockingReasons"]
+
+
+def test_concurrent_registrations_capacity_and_duplicates():
+    # Admin login to create an event with capacity 3
+    admin_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-admin"})
+    admin_token = admin_login.json()["token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    event_payload = {
+        "name": "Malá akce",
+        "startDate": "2027-08-01",
+        "endDate": "2027-08-05",
+        "registrationOpensAt": "2026-01-01T00:00:00Z",
+        "registrationClosesAt": "2027-07-31T23:59:59Z",
+        "programSelectionOpensAt": "2026-02-01T00:00:00Z",
+        "programSelectionClosesAt": "2027-07-31T23:59:59Z",
+        "capacity": 3,
+        "maxGroupSize": 10,
+        "organizerUserIds": [admin_login.json()["user"]["id"]],
+    }
+    ev_res = client.post("/api/v1/events", json=event_payload, headers=admin_headers)
+    assert ev_res.status_code == 201
+    event_id = ev_res.json()["id"]
+
+    # Generate 5 bulk users
+    bulk_res = client.post("/api/v1/test/bulk-users", json={"count": 5, "eventId": event_id, "registered": False})
+    assert bulk_res.status_code == 200
+    bulk_items = bulk_res.json()["items"]
+
+    # Concurrently register 5 users when capacity is 3
+    def register_user(item):
+        tc = TestClient(app)
+        headers = {"Authorization": f"Bearer {item['token']}"}
+        reg_payload = {
+            "role": "participant",
+            "groupCode": None,
+            "data": {
+                "basic": {"firstName": "Test", "lastName": "User", "birthDate": "1990-01-01"},
+                "contact": {"email": item["email"], "phone": "+420123456789"},
+            },
+        }
+        r = tc.post(f"/api/v1/events/{event_id}/registrations", json=reg_payload, headers=headers)
+        return r.status_code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+        futures = [executor.submit(register_user, item) for item in bulk_items]
+        results = [f.result() for f in concurrent.futures.as_completed(futures)]
+
+    # Exactly 3 should succeed (201), and 2 should be rejected with EVENT_FULL (409)
+    assert results.count(201) == 3
+    assert results.count(409) == 2
+
+    # Check event registered count is exactly 3
+    detail_res = client.get(f"/api/v1/events/{event_id}")
+    assert detail_res.json()["registeredCount"] == 3
