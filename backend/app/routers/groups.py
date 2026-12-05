@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
@@ -162,20 +161,18 @@ def list_groups(
     if not is_admin and not is_organizer:
         user_reg = db.query(Registration).filter(Registration.event_id == event.id, Registration.user_id == current_user.id).first()
         if not user_reg or not user_reg.group_id:
-            return {"page": page, "pageSize": pageSize, "totalItems": 0, "totalPages": 0, "items": []}
+            return {"items": [], "page": page, "pageSize": pageSize, "total": 0}
         query = query.filter(Group.id == user_reg.group_id)
 
-    total_items = query.count()
-    total_pages = (total_items + pageSize - 1) // pageSize if pageSize > 0 else 0
+    total = query.count()
     groups = query.offset((page - 1) * pageSize).limit(pageSize).all()
 
     items = [serialize_group(g, db) for g in groups]
     return {
+        "items": items,
         "page": page,
         "pageSize": pageSize,
-        "totalItems": total_items,
-        "totalPages": total_pages,
-        "items": items,
+        "total": total,
     }
 
 
@@ -337,15 +334,22 @@ def remove_group_member(
     if not target_reg:
         raise HTTPException(status_code=404, detail="Člen skupiny nenalezen")
 
-    if target_reg.id == group.leader_registration_id:
-        group.leader_registration_id = None
+    is_leader_removed = target_reg.id == group.leader_registration_id
 
     target_reg.group_id = None
-
     age = calculate_age_at_event(target_reg.birth_date, event.start_date) if target_reg.birth_date and event.start_date else 0
     is_minor = age < 18
     if is_minor:
         target_reg.status = "awaiting_group"
+
+    if is_leader_removed:
+        group.leader_registration_id = None
+        remaining_members = db.query(Registration).filter(Registration.group_id == group.id).all()
+        for member in remaining_members:
+            m_age = calculate_age_at_event(member.birth_date, event.start_date) if member.birth_date and event.start_date else 0
+            if m_age < 18:
+                member.group_id = None
+                member.status = "awaiting_group"
 
     db.commit()
 
@@ -359,5 +363,3 @@ def remove_group_member(
     )
     db.add(audit)
     db.commit()
-
-    return None

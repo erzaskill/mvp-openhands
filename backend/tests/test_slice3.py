@@ -259,3 +259,74 @@ def test_leader_cannot_become_minor_while_group_has_members():
 
     assert patch_res.status_code == 409
     assert patch_res.json()["code"] == "LEADER_MUST_BE_ADULT"
+
+def test_leader_removal_resets_minor_to_awaiting_group():
+    l_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-leader"})
+    l_token = l_login.json()["token"]
+    l_headers = {"Authorization": f"Bearer {l_token}"}
+    event_id = client.get("/api/v1/events").json()["items"][0]["id"]
+    l_reg = client.post(f"/api/v1/events/{event_id}/registrations", json={
+        "role": "group_leader",
+        "groupCode": None,
+        "data": {
+            "basic": {"firstName": "Vedoucí", "lastName": "Alfa", "birthDate": "1985-01-01"},
+            "contact": {"email": "l@example.com", "phone": "+420123456789"},
+        }
+    }, headers=l_headers).json()
+    l_reg_id = l_reg["id"]
+    g_res = client.post(f"/api/v1/events/{event_id}/groups", json={"name": "Skupina B"}, headers=l_headers)
+    group_id = g_res.json()["id"]
+    join_code = g_res.json()["joinCode"]
+    m_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-participant"})
+    m_token = m_login.json()["token"]
+    m_headers = {"Authorization": f"Bearer {m_token}"}
+    event_start = client.get(f"/api/v1/events/{event_id}").json()["startDate"]
+    minor_bd = (date.fromisoformat(event_start) - timedelta(days=365 * 12)).strftime("%Y-%m-%d")
+    m_reg = client.post(f"/api/v1/events/{event_id}/registrations", json={
+        "role": "participant",
+        "groupCode": join_code,
+        "data": {
+            "basic": {"firstName": "Dítě", "lastName": "Mladé", "birthDate": minor_bd},
+            "contact": {"email": "kid3@example.com", "phone": "+420123456789"},
+        }
+    }, headers=m_headers).json()
+    assert m_reg["status"] == "completed"
+
+    del_res = client.delete(f"/api/v1/events/{event_id}/groups/{group_id}/members/{l_reg_id}", headers=l_headers)
+    assert del_res.status_code == 204
+
+    admin_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-admin"})
+    admin_token = admin_login.json()["token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    g_detail = client.get(f"/api/v1/events/{event_id}/groups/{group_id}", headers=admin_headers).json()
+    assert g_detail["leaderRegistrationId"] is None
+
+    m_check = client.get(f"/api/v1/events/{event_id}/registrations/me", headers=m_headers).json()
+    assert m_check["status"] == "awaiting_group"
+    assert m_check["groupId"] is None
+
+
+def test_groups_list_pagemeta():
+    l_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-leader"})
+    l_token = l_login.json()["token"]
+    l_headers = {"Authorization": f"Bearer {l_token}"}
+    event_id = client.get("/api/v1/events").json()["items"][0]["id"]
+    client.post(f"/api/v1/events/{event_id}/registrations", json={
+        "role": "group_leader",
+        "groupCode": None,
+        "data": {
+            "basic": {"firstName": "Vedoucí", "lastName": "Alfa", "birthDate": "1985-01-01"},
+            "contact": {"email": "l@example.com", "phone": "+420123456789"},
+        }
+    }, headers=l_headers)
+    client.post(f"/api/v1/events/{event_id}/groups", json={"name": "Skupina 1"}, headers=l_headers)
+
+    res = client.get(f"/api/v1/events/{event_id}/groups", headers=l_headers)
+    assert res.status_code == 200
+    data = res.json()
+    assert "items" in data
+    assert "page" in data
+    assert "pageSize" in data
+    assert "total" in data
+    assert data["total"] >= 1
+
