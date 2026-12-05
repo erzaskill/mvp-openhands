@@ -330,3 +330,50 @@ def test_groups_list_pagemeta():
     assert "total" in data
     assert data["total"] >= 1
 
+
+def test_cannot_join_leaderless_group():
+    l_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-leader"})
+    l_token = l_login.json()["token"]
+    l_headers = {"Authorization": f"Bearer {l_token}"}
+    event_id = client.get("/api/v1/events").json()["items"][0]["id"]
+    l_reg = client.post(f"/api/v1/events/{event_id}/registrations", json={
+        "role": "group_leader",
+        "groupCode": None,
+        "data": {
+            "basic": {"firstName": "Vedoucí", "lastName": "Alfa", "birthDate": "1985-01-01"},
+            "contact": {"email": "l@example.com", "phone": "+420123456789"},
+        }
+    }, headers=l_headers).json()
+    g_res = client.post(f"/api/v1/events/{event_id}/groups", json={"name": "Skupina C"}, headers=l_headers)
+    group_id = g_res.json()["id"]
+    join_code = g_res.json()["joinCode"]
+
+    # Leader removes themselves
+    client.delete(f"/api/v1/events/{event_id}/groups/{group_id}/members/{l_reg['id']}", headers=l_headers)
+
+    # Another user tries to join leaderless group
+    p_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-participant"})
+    p_headers = {"Authorization": f"Bearer {p_login.json()['token']}"}
+    client.post(f"/api/v1/events/{event_id}/registrations", json={
+        "role": "participant",
+        "groupCode": None,
+        "data": {
+            "basic": {"firstName": "Účastník", "lastName": "Nový", "birthDate": "1995-01-01"},
+            "contact": {"email": "u@example.com", "phone": "+420123456789"},
+        }
+    }, headers=p_headers)
+
+    join_res = client.post(f"/api/v1/events/{event_id}/groups/join", json={"code": join_code}, headers=p_headers)
+    assert join_res.status_code == 409
+    assert join_res.json()["code"] == "GROUP_HAS_NO_LEADER"
+
+
+def test_groups_pagination_validation_bounds():
+    l_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-leader"})
+    l_headers = {"Authorization": f"Bearer {l_login.json()['token']}"}
+    event_id = client.get("/api/v1/events").json()["items"][0]["id"]
+
+    res_zero = client.get(f"/api/v1/events/{event_id}/groups?page=0&pageSize=0", headers=l_headers)
+    assert res_zero.status_code == 422
+    assert res_zero.json()["code"] == "VALIDATION_ERROR"
+

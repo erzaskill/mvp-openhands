@@ -314,6 +314,16 @@ def create_registration(
                     "detail": "Zadaný kód skupiny neexistuje",
                 },
             )
+        if not group.leader_registration_id:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "status": 409,
+                    "code": "GROUP_HAS_NO_LEADER",
+                    "title": "Skupina nemá vedoucího",
+                    "detail": "Skupina nemá plnoletého vedoucího",
+                },
+            )
         if event.max_group_size and len(group.members) >= event.max_group_size:
             raise HTTPException(
                 status_code=409,

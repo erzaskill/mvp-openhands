@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -140,8 +140,8 @@ def create_group(
 @router.get("")
 def list_groups(
     eventId: str,
-    page: int = 1,
-    pageSize: int = 50,
+    page: int = Query(1, ge=1),
+    pageSize: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),  # noqa: B008
     current_user: User = Depends(get_current_user),  # noqa: B008
 ):
@@ -210,6 +210,17 @@ def join_group(
                 "code": "GROUP_CODE_INVALID",
                 "title": "Neplatný kód skupiny",
                 "detail": "Zadaný kód skupiny neexistuje",
+            },
+        )
+
+    if not group.leader_registration_id:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "status": 409,
+                "code": "GROUP_HAS_NO_LEADER",
+                "title": "Skupina nemá vedoucího",
+                "detail": "Do skupiny bez plnoletého vedoucího se nelze připojit",
             },
         )
 

@@ -73,6 +73,10 @@ export default function App() {
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
 
   const [myRegistration, setMyRegistration] = useState<Registration | null>(null);
+  const [, setGroups] = useState<any[]>([]);
+  const [selectedGroupDetail, setSelectedGroupDetail] = useState<any | null>(null);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [joinCodeInput, setJoinCodeInput] = useState('');
   const [isEditingReg, setIsEditingReg] = useState(false);
   const [regForm, setRegForm] = useState({
     role: 'participant',
@@ -117,10 +121,13 @@ export default function App() {
       fetchEventDetail(selectedEventId);
       if (token) {
         fetchMyRegistration(selectedEventId);
+        fetchGroups(selectedEventId);
       }
     } else {
       setEventDetail(null);
       setMyRegistration(null);
+      setGroups([]);
+      setSelectedGroupDetail(null);
     }
   }, [selectedEventId, token]);
 
@@ -140,6 +147,129 @@ export default function App() {
       setIsEditingReg(false);
     }
   }, [isRegistrationOpen]);
+
+  const fetchGroups = async (eventId: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/groups`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setGroups(data.items || []);
+        if (data.items?.length === 1) {
+          fetchGroupDetail(eventId, data.items[0].id);
+        } else if (myRegistration?.groupId) {
+          const myGroup = data.items.find((g: any) => g.id === myRegistration.groupId);
+          if (myGroup) {
+            fetchGroupDetail(eventId, myGroup.id);
+          } else {
+            setSelectedGroupDetail(null);
+          }
+        } else {
+          setSelectedGroupDetail(null);
+        }
+      }
+    } catch (e) {
+      setGroups([]);
+    }
+  };
+
+  const fetchGroupDetail = async (eventId: string, groupId: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/groups/${groupId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSelectedGroupDetail(data);
+      } else {
+        setSelectedGroupDetail(null);
+      }
+    } catch (e) {
+      setSelectedGroupDetail(null);
+    }
+  };
+
+  const handleCreateGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEventId || !newGroupName.trim()) return;
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/events/${selectedEventId}/groups`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ name: newGroupName.trim() }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setNewGroupName('');
+        setSuccessMsg(`Skupina "${data.name}" byla úspěšně založena! Kód: ${data.joinCode}`);
+        fetchGroups(selectedEventId);
+        fetchMyRegistration(selectedEventId);
+        fetchGroupDetail(selectedEventId, data.id);
+      } else {
+        const err = await res.json();
+        setError(err.detail || err.title || 'Chyba při zakládání skupiny.');
+      }
+    } catch (e) {
+      setError('Síťová chyba při zakládání skupiny.');
+    }
+  };
+
+  const handleJoinGroupByCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEventId || !joinCodeInput.trim()) return;
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/events/${selectedEventId}/groups/join`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ code: joinCodeInput.trim() }),
+      });
+      if (res.ok) {
+        setJoinCodeInput('');
+        setSuccessMsg('Úspěšně připojeno do skupiny!');
+        fetchMyRegistration(selectedEventId);
+        fetchGroups(selectedEventId);
+      } else {
+        const err = await res.json();
+        setError(err.detail || err.title || 'Chyba při připojování do skupiny.');
+      }
+    } catch (e) {
+      setError('Síťová chyba při připojování do skupiny.');
+    }
+  };
+
+  const handleRemoveMember = async (groupId: string, regId: string) => {
+    if (!selectedEventId || !confirm('Opravdu chcete odebrat člena ze skupiny?')) return;
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/events/${selectedEventId}/groups/${groupId}/members/${regId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setSuccessMsg('Člen byl úspěšně odebrán ze skupiny.');
+        fetchGroups(selectedEventId);
+        fetchGroupDetail(selectedEventId, groupId);
+        fetchMyRegistration(selectedEventId);
+      } else {
+        const err = await res.json();
+        setError(err.detail || err.title || 'Chyba při odebírání člena.');
+      }
+    } catch (e) {
+      setError('Síťová chyba při odebírání člena.');
+    }
+  };
 
   const fetchMyRegistration = async (eventId: string) => {
     try {
@@ -797,6 +927,123 @@ export default function App() {
                           </div>
                         </form>
                       )}
+
+                      {/* SLICE-3 Group & Leader Management section */}
+                      <div className="border-t border-emerald-200 pt-6 mt-6">
+                        <h5 className="text-lg font-bold text-emerald-900 mb-3">Skupina & Vedoucí (SLICE-3)</h5>
+                        <div className="space-y-4">
+                          {myRegistration.roles?.includes('group_leader') && (!selectedGroupDetail || selectedGroupDetail.leaderRegistrationId !== myRegistration.id) && (
+                            <div className="bg-white border border-emerald-300 rounded-lg p-4 shadow-sm">
+                              <h6 className="font-bold text-slate-800 text-sm mb-1">Založení nové skupiny (US-F4.1)</h6>
+                              <p className="text-xs text-slate-600 mb-3">Jako vedoucí skupiny můžete založit skupinu a získat kód pro připojení členů.</p>
+                              <form onSubmit={handleCreateGroup} className="flex gap-2">
+                                <input
+                                  type="text"
+                                  placeholder="Název skupiny (např. Vlčata)"
+                                  required
+                                  value={newGroupName}
+                                  onChange={(e) => setNewGroupName(e.target.value)}
+                                  className="flex-1 border border-slate-300 rounded px-3 py-1.5 text-sm"
+                                />
+                                <button
+                                  type="submit"
+                                  className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded text-sm font-medium"
+                                >
+                                  Založit skupinu
+                                </button>
+                              </form>
+                            </div>
+                          )}
+
+                          {!myRegistration.groupId && (!myRegistration.roles?.includes('group_leader') || selectedGroupDetail?.leaderRegistrationId !== myRegistration.id) && (
+                            <div className="bg-white border border-emerald-300 rounded-lg p-4 shadow-sm">
+                              <h6 className="font-bold text-slate-800 text-sm mb-1">Připojení do skupiny kódem (US-F4.2)</h6>
+                              <p className="text-xs text-slate-600 mb-3">Zadejte kód skupiny pro připojení ke svému vedoucímu.</p>
+                              <form onSubmit={handleJoinGroupByCode} className="flex gap-2">
+                                <input
+                                  type="text"
+                                  placeholder="Kód skupiny (např. AB12CD)"
+                                  required
+                                  value={joinCodeInput}
+                                  onChange={(e) => setJoinCodeInput(e.target.value)}
+                                  className="flex-1 border border-slate-300 rounded px-3 py-1.5 text-sm uppercase font-mono tracking-wider"
+                                />
+                                <button
+                                  type="submit"
+                                  className="bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded text-sm font-medium"
+                                >
+                                  Připojit se
+                                </button>
+                              </form>
+                            </div>
+                          )}
+
+                          {selectedGroupDetail && (
+                            <div className="bg-white border border-emerald-300 rounded-lg p-4 shadow-sm space-y-3">
+                              <div className="flex items-center justify-between">
+                                <div>
+                                  <div className="text-xs text-slate-500 font-semibold uppercase">Skupina</div>
+                                  <div className="text-base font-bold text-slate-800">{selectedGroupDetail.name}</div>
+                                  <div className="text-xs text-slate-600">Vedoucí: <span className="font-semibold">{selectedGroupDetail.leaderName}</span></div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span className="bg-slate-100 px-2.5 py-1 rounded border border-slate-200 font-mono text-xs font-bold text-slate-800">
+                                    Kód: {selectedGroupDetail.joinCode}
+                                  </span>
+                                  <span className="bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded text-xs font-bold">
+                                    Členů: {selectedGroupDetail.memberCount}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div>
+                                <div className="text-xs font-bold text-slate-700 uppercase mb-2">Seznam členů (US-F4.3)</div>
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-left text-xs">
+                                    <thead className="bg-slate-100 text-slate-600 uppercase">
+                                      <tr>
+                                        <th className="px-2 py-1.5">Kód</th>
+                                        <th className="px-2 py-1.5">Jméno</th>
+                                        <th className="px-2 py-1.5">Věk</th>
+                                        <th className="px-2 py-1.5">Role/Stav</th>
+                                        {(user?.isAdmin || selectedGroupDetail.leaderRegistrationId === myRegistration.id || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || ''))) && (
+                                          <th className="px-2 py-1.5 text-right">Akce</th>
+                                        )}
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {selectedGroupDetail.members?.map((m: any) => (
+                                        <tr key={m.registrationId} className="hover:bg-slate-50">
+                                          <td className="px-2 py-1.5 font-mono">{m.code}</td>
+                                          <td className="px-2 py-1.5 font-medium text-slate-800">
+                                            {m.firstName} {m.lastName}
+                                            {m.isLeader && <span className="ml-1.5 bg-purple-100 text-purple-800 text-[9px] px-1.5 py-0.5 rounded font-semibold">Vedoucí</span>}
+                                            {m.isMinor && <span className="ml-1.5 bg-amber-100 text-amber-800 text-[9px] px-1.5 py-0.5 rounded font-semibold">Nezletilý</span>}
+                                          </td>
+                                          <td className="px-2 py-1.5 text-slate-600">{m.ageAtEventStart} let</td>
+                                          <td className="px-2 py-1.5 text-slate-600">
+                                            {m.isLeader ? 'Vedoucí' : (m.isMinor ? 'Nezletilý člen' : 'Dospělý člen')}
+                                          </td>
+                                          {(user?.isAdmin || selectedGroupDetail.leaderRegistrationId === myRegistration.id || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || ''))) && (
+                                            <td className="px-2 py-1.5 text-right">
+                                              <button
+                                                onClick={() => handleRemoveMember(selectedGroupDetail.id, m.registrationId)}
+                                                className="text-red-600 hover:text-red-800 text-[11px] font-medium px-2 py-0.5 rounded bg-red-50 hover:bg-red-100 transition"
+                                              >
+                                                Odebrat
+                                              </button>
+                                            </td>
+                                          )}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
                   ) : (
                     <form onSubmit={handleRegister} className="bg-slate-50 border border-slate-200 rounded-xl p-6 space-y-4">
