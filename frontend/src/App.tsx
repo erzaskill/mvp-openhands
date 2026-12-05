@@ -35,6 +35,28 @@ interface MockPerson {
   isAdmin?: boolean;
 }
 
+interface Registration {
+  id: string;
+  eventId: string;
+  userId: string;
+  code: string;
+  roles: string[];
+  status: string;
+  blockingReasons: string[];
+  groupId: string | null;
+  ageAtEventStart: number;
+  isMinor: boolean;
+  visibleCategories: string[];
+  data: {
+    basic: { firstName: string; lastName: string; birthDate: string };
+    contact: { email: string; phone: string };
+    health?: { conditions?: string | null; allergies?: string | null; medications?: string | null };
+    diet?: { restrictions?: string[]; note?: string | null };
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
 export default function App() {
   const [token, setToken] = useState<string | null>(localStorage.getItem('auth_token'));
   const [user, setUser] = useState<User | null>(null);
@@ -49,6 +71,23 @@ export default function App() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
+
+  const [myRegistration, setMyRegistration] = useState<Registration | null>(null);
+  const [isEditingReg, setIsEditingReg] = useState(false);
+  const [regForm, setRegForm] = useState({
+    role: 'participant',
+    groupCode: '',
+    firstName: '',
+    lastName: '',
+    birthDate: '',
+    email: '',
+    phone: '',
+    conditions: '',
+    allergies: '',
+    medications: '',
+    dietRestrictions: [] as string[],
+    dietNote: '',
+  });
 
   const [eventForm, setEventForm] = useState({
     name: '',
@@ -76,10 +115,162 @@ export default function App() {
   useEffect(() => {
     if (selectedEventId) {
       fetchEventDetail(selectedEventId);
+      if (token) {
+        fetchMyRegistration(selectedEventId);
+      }
     } else {
       setEventDetail(null);
+      setMyRegistration(null);
     }
-  }, [selectedEventId]);
+  }, [selectedEventId, token]);
+
+  const fetchMyRegistration = async (eventId: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/registrations/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setMyRegistration(data);
+        if (data.data) {
+          setRegForm({
+            role: data.roles?.[0] || 'participant',
+            groupCode: data.groupId || '',
+            firstName: data.data.basic?.firstName || '',
+            lastName: data.data.basic?.lastName || '',
+            birthDate: data.data.basic?.birthDate || '',
+            email: data.data.contact?.email || '',
+            phone: data.data.contact?.phone || '',
+            conditions: data.data.health?.conditions || '',
+            allergies: data.data.health?.allergies || '',
+            medications: data.data.health?.medications || '',
+            dietRestrictions: data.data.diet?.restrictions || [],
+            dietNote: data.data.diet?.note || '',
+          });
+        }
+      } else {
+        setMyRegistration(null);
+        if (user) {
+          setRegForm((prev) => ({
+            ...prev,
+            email: user.email || '',
+            firstName: (user as any).firstName || '',
+            lastName: (user as any).lastName || '',
+            birthDate: (user as any).birthDate || '',
+          }));
+        }
+      }
+    } catch (e) {
+      setMyRegistration(null);
+    }
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEventId) return;
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const payload = {
+        role: regForm.role,
+        groupCode: regForm.groupCode.trim() ? regForm.groupCode.trim() : null,
+        data: {
+          basic: {
+            firstName: regForm.firstName,
+            lastName: regForm.lastName,
+            birthDate: regForm.birthDate,
+          },
+          contact: {
+            email: regForm.email,
+            phone: regForm.phone,
+          },
+          health: {
+            conditions: regForm.conditions || null,
+            allergies: regForm.allergies || null,
+            medications: regForm.medications || null,
+          },
+          diet: {
+            restrictions: regForm.dietRestrictions,
+            note: regForm.dietNote || null,
+          },
+        },
+      };
+
+      const res = await fetch(`${API_BASE}/events/${selectedEventId}/registrations`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setMyRegistration(data);
+        setSuccessMsg(`Registrace úspěšně dokončena! Váš unikátní kód: ${data.code}`);
+        fetchEvents();
+        fetchEventDetail(selectedEventId);
+      } else {
+        const errData = await res.json();
+        setError(errData.detail || errData.title || 'Chyba při registraci.');
+      }
+    } catch (e) {
+      setError('Síťová chyba při registraci.');
+    }
+  };
+
+  const handlePatchRegistration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEventId) return;
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const payload = {
+        data: {
+          basic: {
+            firstName: regForm.firstName,
+            lastName: regForm.lastName,
+            birthDate: regForm.birthDate,
+          },
+          contact: {
+            email: regForm.email,
+            phone: regForm.phone,
+          },
+          health: {
+            conditions: regForm.conditions || null,
+            allergies: regForm.allergies || null,
+            medications: regForm.medications || null,
+          },
+          diet: {
+            restrictions: regForm.dietRestrictions,
+            note: regForm.dietNote || null,
+          },
+        },
+      };
+
+      const res = await fetch(`${API_BASE}/events/${selectedEventId}/registrations/me`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setMyRegistration(data);
+        setIsEditingReg(false);
+        setSuccessMsg('Registrace byla úspěšně aktualizována.');
+      } else {
+        const errData = await res.json();
+        setError(errData.detail || errData.title || 'Chyba při úpravě registrace.');
+      }
+    } catch (e) {
+      setError('Síťová chyba při úpravě.');
+    }
+  };
 
   const fetchMockPersons = async () => {
     try {
@@ -395,9 +586,328 @@ export default function App() {
                     </div>
                   )}
                 </div>
-                <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 text-sm text-slate-700">
-                  <p className="font-semibold mb-1">Informace k řezu SLICE-1:</p>
-                  <p>Infrastruktura, autentizace, správa akcí a výběr pořadatelů (UUID) jsou plně aktivní.</p>
+                <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 text-sm text-slate-700 mb-6">
+                  <p className="font-semibold mb-1">Informace k řezu SLICE-1 & SLICE-2:</p>
+                  <p>Infrastruktura, autentizace, správa akcí, registrace jednotlivce, 4 kategorie údajů, unikátní 8místný kód a úprava údajů jsou plně aktivní.</p>
+                </div>
+
+                {/* SLICE-2 Registration section */}
+                <div className="border-t border-slate-200 pt-6">
+                  <h4 className="text-xl font-bold text-slate-800 mb-4">Registrace na akci & Správa údajů (SLICE-2)</h4>
+                  {myRegistration ? (
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6 space-y-4">
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div>
+                          <div className="text-xs uppercase tracking-wide text-emerald-800 font-semibold mb-1">Stav registrace</div>
+                          <div className="text-lg font-bold text-emerald-900 flex items-center gap-3">
+                            <span>{myRegistration.status === 'completed' ? '🟢 Dokončena' : '🟡 Čeká na skupinu (awaiting_group)'}</span>
+                            <span className="bg-white px-3 py-1 rounded-lg border border-emerald-300 text-emerald-800 font-mono text-base font-bold shadow-sm">
+                              Kód: {myRegistration.code}
+                            </span>
+                          </div>
+                          {myRegistration.blockingReasons?.length > 0 && (
+                            <div className="text-xs text-amber-700 mt-1">Důvod blokování: {myRegistration.blockingReasons.join(', ')}</div>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => setIsEditingReg(!isEditingReg)}
+                          className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition shadow-sm"
+                        >
+                          {isEditingReg ? 'Zavřít úpravy' : 'Upravit mé údaje (US-F2.4)'}
+                        </button>
+                      </div>
+
+                      {!isEditingReg ? (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-700 bg-white p-4 rounded-lg border border-emerald-100">
+                          <div>
+                            <span className="font-semibold">Jméno a příjmení:</span> {myRegistration.data.basic?.firstName} {myRegistration.data.basic?.lastName}
+                          </div>
+                          <div>
+                            <span className="font-semibold">Datum narození:</span> {myRegistration.data.basic?.birthDate} (Věk: {myRegistration.ageAtEventStart} let, {myRegistration.isMinor ? 'Nezletilý' : 'Plnoletý'})
+                          </div>
+                          <div>
+                            <span className="font-semibold">E-mail:</span> {myRegistration.data.contact?.email}
+                          </div>
+                          <div>
+                            <span className="font-semibold">Telefon:</span> {myRegistration.data.contact?.phone}
+                          </div>
+                          <div>
+                            <span className="font-semibold">Zdravotní údaje / Alergie:</span> {myRegistration.data.health?.allergies || 'Žádné'}
+                          </div>
+                          <div>
+                            <span className="font-semibold">Stravování:</span> {myRegistration.data.diet?.restrictions?.join(', ') || 'Bez omezení'} ({myRegistration.data.diet?.note || 'Bez poznámky'})
+                          </div>
+                        </div>
+                      ) : (
+                        <form onSubmit={handlePatchRegistration} className="bg-white p-6 rounded-lg border border-emerald-200 space-y-4">
+                          <h5 className="font-bold text-slate-800">Úprava údajů registrace</h5>
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Jméno</label>
+                              <input
+                                type="text"
+                                required
+                                value={regForm.firstName}
+                                onChange={(e) => setRegForm({ ...regForm, firstName: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Příjmení</label>
+                              <input
+                                type="text"
+                                required
+                                value={regForm.lastName}
+                                onChange={(e) => setRegForm({ ...regForm, lastName: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                              />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-3 gap-4">
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Datum narození</label>
+                              <input
+                                type="date"
+                                required
+                                value={regForm.birthDate}
+                                onChange={(e) => setRegForm({ ...regForm, birthDate: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">E-mail</label>
+                              <input
+                                type="email"
+                                required
+                                value={regForm.email}
+                                onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Telefon</label>
+                              <input
+                                type="text"
+                                required
+                                value={regForm.phone}
+                                onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                              />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-3 gap-4">
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Zdravotní omezení</label>
+                              <input
+                                type="text"
+                                value={regForm.conditions}
+                                onChange={(e) => setRegForm({ ...regForm, conditions: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Alergie</label>
+                              <input
+                                type="text"
+                                value={regForm.allergies}
+                                onChange={(e) => setRegForm({ ...regForm, allergies: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">Léky</label>
+                              <input
+                                type="text"
+                                value={regForm.medications}
+                                onChange={(e) => setRegForm({ ...regForm, medications: e.target.value })}
+                                className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setIsEditingReg(false)}
+                              className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded"
+                            >
+                              Zrušit
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-4 py-1.5 text-xs bg-emerald-700 hover:bg-emerald-800 text-white rounded font-medium"
+                            >
+                              Uložit změny
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  ) : (
+                    <form onSubmit={handleRegister} className="bg-slate-50 border border-slate-200 rounded-xl p-6 space-y-4">
+                      <h5 className="font-bold text-slate-800 text-base">Vyplnit registrační formulář (US-F2.1)</h5>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700 mb-1">Role</label>
+                          <select
+                            value={regForm.role}
+                            onChange={(e) => setRegForm({ ...regForm, role: e.target.value })}
+                            className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                          >
+                            <option value="participant">Účastník (participant)</option>
+                            <option value="group_leader">Vedoucí skupiny (group_leader)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700 mb-1">Kód skupiny (volitelně)</label>
+                          <input
+                            type="text"
+                            placeholder="Např. ABC123"
+                            value={regForm.groupCode}
+                            onChange={(e) => setRegForm({ ...regForm, groupCode: e.target.value })}
+                            className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm uppercase"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="border-t border-slate-200 pt-3">
+                        <div className="text-xs font-bold text-emerald-800 uppercase tracking-wide mb-2">1. Základní údaje</div>
+                        <div className="grid grid-cols-3 gap-4">
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-1">Jméno</label>
+                            <input
+                              type="text"
+                              required
+                              value={regForm.firstName}
+                              onChange={(e) => setRegForm({ ...regForm, firstName: e.target.value })}
+                              className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-1">Příjmení</label>
+                            <input
+                              type="text"
+                              required
+                              value={regForm.lastName}
+                              onChange={(e) => setRegForm({ ...regForm, lastName: e.target.value })}
+                              className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-1">Datum narození</label>
+                            <input
+                              type="date"
+                              required
+                              value={regForm.birthDate}
+                              onChange={(e) => setRegForm({ ...regForm, birthDate: e.target.value })}
+                              className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-slate-200 pt-3">
+                        <div className="text-xs font-bold text-emerald-800 uppercase tracking-wide mb-2">2. Kontaktní údaje</div>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-1">E-mail</label>
+                            <input
+                              type="email"
+                              required
+                              value={regForm.email}
+                              onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
+                              className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-1">Telefon (+420...)</label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="+420 123 456 789"
+                              value={regForm.phone}
+                              onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
+                              className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-slate-200 pt-3">
+                        <div className="text-xs font-bold text-emerald-800 uppercase tracking-wide mb-2">3. Zdravotní údaje</div>
+                        <div className="grid grid-cols-3 gap-4">
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-1">Omezení</label>
+                            <input
+                              type="text"
+                              value={regForm.conditions}
+                              onChange={(e) => setRegForm({ ...regForm, conditions: e.target.value })}
+                              className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-1">Alergie</label>
+                            <input
+                              type="text"
+                              value={regForm.allergies}
+                              onChange={(e) => setRegForm({ ...regForm, allergies: e.target.value })}
+                              className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-1">Léky</label>
+                            <input
+                              type="text"
+                              value={regForm.medications}
+                              onChange={(e) => setRegForm({ ...regForm, medications: e.target.value })}
+                              className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-slate-200 pt-3">
+                        <div className="text-xs font-bold text-emerald-800 uppercase tracking-wide mb-2">4. Stravovací omezení</div>
+                        <div className="flex items-center gap-4 text-sm mb-2">
+                          {['vegetarian', 'vegan', 'gluten_free', 'lactose_free', 'other'].map((opt) => (
+                            <label key={opt} className="flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={regForm.dietRestrictions.includes(opt)}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  if (checked) {
+                                    setRegForm({ ...regForm, dietRestrictions: [...regForm.dietRestrictions, opt] });
+                                  } else {
+                                    setRegForm({ ...regForm, dietRestrictions: regForm.dietRestrictions.filter((r) => r !== opt) });
+                                  }
+                                }}
+                                className="rounded text-emerald-600"
+                              />
+                              <span className="capitalize">{opt.replace('_', ' ')}</span>
+                            </label>
+                          ))}
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-slate-700 mb-1">Poznámka ke stravování</label>
+                          <input
+                            type="text"
+                            value={regForm.dietNote}
+                            onChange={(e) => setRegForm({ ...regForm, dietNote: e.target.value })}
+                            className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="pt-3">
+                        <button
+                          type="submit"
+                          className="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 rounded-lg text-sm font-semibold transition shadow-sm"
+                        >
+                          Dokončit registraci na akci
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               </div>
             ) : (

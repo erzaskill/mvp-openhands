@@ -11,7 +11,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.database import Base, engine
 from app.routers.auth import router as auth_router
 from app.routers.events import router as events_router
-from app.routers.test_support import router as test_support_router
+from app.routers.registrations import router as registrations_router
+from app.routers.testsupport import router as test_support_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -48,6 +49,21 @@ async def http_exception_handler(request, exc):
         409: "Konflikt",
     }
     title = title_map.get(exc.status_code, "Chyba")
+    if isinstance(exc.detail, dict):
+        content = dict(exc.detail)
+        if "type" not in content:
+            content["type"] = "about:blank"
+        if "status" not in content:
+            content["status"] = exc.status_code
+        if "code" not in content:
+            content["code"] = error_code
+        if "title" not in content:
+            content["title"] = title
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=content,
+            media_type="application/problem+json",
+        )
     return JSONResponse(
         status_code=exc.status_code,
         content={
@@ -96,6 +112,7 @@ def health_check() -> dict[str, str]:
 
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(events_router)
+api_v1_router.include_router(registrations_router)
 api_v1_router.include_router(test_support_router)
 
 app.include_router(api_v1_router)
