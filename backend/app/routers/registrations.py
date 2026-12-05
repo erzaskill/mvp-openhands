@@ -443,6 +443,27 @@ def patch_my_registration(
 
     data = payload.get("data", {})
     validate_registration_patch_data(data)
+
+    lead_group = db.query(Group).filter(Group.leader_registration_id == reg.id).first()
+    if lead_group and "basic" in data and "birthDate" in data["basic"]:
+        try:
+            new_bd = datetime.strptime(data["basic"]["birthDate"], "%Y-%m-%d").date()
+            new_age = calculate_age_at_event(new_bd, event.start_date)
+            if new_age < 18:
+                member_count = db.query(Registration).filter(Registration.group_id == lead_group.id).count()
+                if member_count > 0:
+                    raise HTTPException(
+                        status_code=409,
+                        detail={
+                            "status": 409,
+                            "code": "LEADER_MUST_BE_ADULT",
+                            "title": "Neplatný věk vedoucího",
+                            "detail": "Vedoucí nemůže být nezletilý, dokud má skupina členy",
+                        },
+                    )
+        except ValueError:
+            pass
+
     changed_fields = []
 
     if "basic" in data:
