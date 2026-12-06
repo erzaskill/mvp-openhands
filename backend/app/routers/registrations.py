@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import re
 import secrets
+import unicodedata
 import uuid
 from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import or_, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -18,6 +19,12 @@ router = APIRouter(prefix="/events/{eventId}/registrations", tags=["registration
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PHONE_REGEX = re.compile(r"^\+?[0-9 ]{9,20}$")
+
+
+def remove_diacritics(text: str) -> str:
+    if not text:
+        return ""
+    return "".join(c for c in unicodedata.normalize('NFD', text) if unicodedata.category(c) != 'Mn')
 
 
 def generate_registration_code(db: Session) -> str:
@@ -156,7 +163,15 @@ def serialize_registration(reg: Registration, viewer: User, event: Event, db: Se
 
     has_medic_role = "medic" in viewer_roles
 
-    if is_owner or is_admin or is_organizer:
+    is_group_leader_of_reg = False
+    if viewer and reg.group_id:
+        group = db.query(Group).filter(Group.id == reg.group_id).first()
+        if group and group.leader_registration_id:
+            leader_reg = db.query(Registration).filter(Registration.id == group.leader_registration_id).first()
+            if leader_reg and leader_reg.user_id == viewer.id:
+                is_group_leader_of_reg = True
+
+    if is_owner or is_admin or is_organizer or is_group_leader_of_reg:
         visible_categories = ["basic", "contact", "health", "diet"]
     elif has_medic_role:
         visible_categories = ["basic", "contact", "health"]
@@ -221,16 +236,16 @@ def serialize_registration_list_item(reg: Registration, viewer: User, event: Eve
 @router.get("")
 def list_registrations(
     eventId: str,
-    role: list[str] = Query(None),
-    groupId: str = Query(None),
-    status: str = Query(None),
-    minorWithoutGroup: bool = Query(None),
-    q: str = Query(None),
-    sort: str = Query("lastName"),
-    page: int = Query(1, ge=1),
-    pageSize: int = Query(20, ge=1, le=200),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    role: list[str] = Query(None),  # noqa: B008
+    groupId: str = Query(None),  # noqa: B008
+    status: str = Query(None),  # noqa: B008
+    minorWithoutGroup: bool = Query(None),  # noqa: B008
+    q: str = Query(None),  # noqa: B008
+    sort: str = Query("lastName"),  # noqa: B008
+    page: int = Query(1, ge=1),  # noqa: B008
+    pageSize: int = Query(20, ge=1, le=200),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
 ):
     try:
         ev_uuid = uuid.UUID(eventId)
@@ -263,15 +278,6 @@ def list_registrations(
 
     if status:
         query = query.filter(Registration.status == status)
-
-    if q:
-        search_filter = or_(
-            Registration.first_name.ilike(f"%{q}%"),
-            Registration.last_name.ilike(f"%{q}%"),
-            Registration.email.ilike(f"%{q}%"),
-            Registration.code.ilike(f"%{q}%"),
-        )
-        query = query.filter(search_filter)
 
     regs = query.all()
 
@@ -464,9 +470,9 @@ def patch_my_registration(
 def get_registration_detail(
     eventId: str,
     registrationId: str,
-    categories: list[str] = Query(None),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    categories: list[str] = Query(None),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
 ):
     try:
         ev_uuid = uuid.UUID(eventId)
@@ -529,8 +535,8 @@ def update_registration_roles(
     eventId: str,
     registrationId: str,
     payload: dict,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
 ):
     try:
         ev_uuid = uuid.UUID(eventId)
@@ -775,146 +781,3 @@ def create_registration(
     db.commit()
 
     return serialize_registration(registration, current_user, event, db)
-
-
-@router.get("/me")
-def get_my_registration(
-    eventId: str,
-    db: Session = Depends(get_db),  # noqa: B008
-    current_user: User = Depends(get_current_user),  # noqa: B008
-):
-    try:
-        ev_uuid = uuid.UUID(eventId)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Neplatné ID akce")
-
-    event = db.query(Event).filter(Event.id == ev_uuid).first()
-    if not event:
-        raise HTTPException(status_code=404, detail="Akce nenalezena")
-
-    reg = db.query(Registration).filter(Registration.event_id == event.id, Registration.user_id == current_user.id).first()
-    if not reg:
-        raise HTTPException(status_code=404, detail="Registrace nenalezena")
-
-    return serialize_registration(reg, current_user, event, db)
-
-
-@router.patch("/me")
-def patch_my_registration(
-    eventId: str,
-    payload: dict,
-    db: Session = Depends(get_db),  # noqa: B008
-    current_user: User = Depends(get_current_user),  # noqa: B008
-):
-    try:
-        ev_uuid = uuid.UUID(eventId)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Neplatné ID akce")
-
-    event = db.query(Event).filter(Event.id == ev_uuid).first()
-    if not event:
-        raise HTTPException(status_code=404, detail="Akce nenalezena")
-
-    reg = db.query(Registration).filter(Registration.event_id == event.id, Registration.user_id == current_user.id).first()
-    if not reg:
-        raise HTTPException(status_code=404, detail="Registrace nenalezena")
-
-    now = datetime.now(UTC).replace(tzinfo=None)
-    if now > event.registration_closes_at:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "status": 409,
-                "code": "REGISTRATION_CLOSED",
-                "title": "Registrace uzavřena",
-                "detail": "Registrace je uzavřena, údaje nelze měnit",
-            },
-        )
-
-    data = payload.get("data", {})
-    validate_registration_patch_data(data)
-
-    lead_group = db.query(Group).filter(Group.leader_registration_id == reg.id).first()
-    if lead_group and "basic" in data and "birthDate" in data["basic"]:
-        try:
-            new_bd = datetime.strptime(data["basic"]["birthDate"], "%Y-%m-%d").date()
-            new_age = calculate_age_at_event(new_bd, event.start_date)
-            if new_age < 18:
-                member_count = db.query(Registration).filter(Registration.group_id == lead_group.id).count()
-                if member_count > 0:
-                    raise HTTPException(
-                        status_code=409,
-                        detail={
-                            "status": 409,
-                            "code": "LEADER_MUST_BE_ADULT",
-                            "title": "Neplatný věk vedoucího",
-                            "detail": "Vedoucí nemůže být nezletilý, dokud má skupina členy",
-                        },
-                    )
-        except ValueError:
-            pass
-
-    changed_fields = []
-
-    if "basic" in data:
-        basic = data["basic"]
-        if "firstName" in basic:
-            reg.first_name = basic["firstName"]
-            changed_fields.append("firstName")
-        if "lastName" in basic:
-            reg.last_name = basic["lastName"]
-            changed_fields.append("lastName")
-        if "birthDate" in basic:
-            try:
-                reg.birth_date = datetime.strptime(basic["birthDate"], "%Y-%m-%d").date()
-                changed_fields.append("birthDate")
-            except ValueError:
-                pass
-
-    if "contact" in data:
-        contact = data["contact"]
-        if "email" in contact:
-            reg.email = contact["email"]
-            changed_fields.append("email")
-        if "phone" in contact:
-            reg.phone = contact["phone"]
-            changed_fields.append("phone")
-
-    if "health" in data:
-        health = data["health"]
-        if "conditions" in health:
-            reg.conditions = health["conditions"]
-            changed_fields.append("conditions")
-        if "allergies" in health:
-            reg.allergies = health["allergies"]
-            changed_fields.append("allergies")
-        if "medications" in health:
-            reg.medications = health["medications"]
-            changed_fields.append("medications")
-
-    if "diet" in data:
-        diet = data["diet"]
-        if "restrictions" in diet:
-            restrs = diet["restrictions"]
-            reg.diet_restrictions = ",".join(restrs) if isinstance(restrs, list) else None
-            changed_fields.append("diet_restrictions")
-        if "note" in diet:
-            reg.diet_note = diet["note"]
-            changed_fields.append("diet_note")
-
-    db.commit()
-    db.refresh(reg)
-
-    if changed_fields:
-        audit = AuditLog(
-            event_id=event.id,
-            actor_user_id=current_user.id,
-            action="registration.updated",
-            target_type="registration",
-            target_id=str(reg.id),
-            details={"changedFields": changed_fields},
-        )
-        db.add(audit)
-        db.commit()
-
-    return serialize_registration(reg, current_user, event, db)

@@ -133,7 +133,7 @@ def test_participant_overview_filters_and_search():
             "role": "participant",
             "groupCode": None,
             "data": {
-                "basic": {"firstName": "Test", "lastName": "Uživatel", "birthDate": "1995-01-01"},
+                "basic": {"firstName": "Jana", "lastName": "Černá", "birthDate": "1995-01-01"},
                 "contact": {"email": item["email"], "phone": "+420123456789"},
             }
         }, headers=u_headers)
@@ -144,8 +144,47 @@ def test_participant_overview_filters_and_search():
     assert "items" in data
     assert data["total"] >= 5
 
-    search_res = client.get(f"/api/v1/events/{event_id}/registrations?q=Uživatel", headers=org_headers)
+    # Test diacritic-insensitive search: "Cerna" matches "Černá"
+    search_res = client.get(f"/api/v1/events/{event_id}/registrations?q=Cerna", headers=org_headers)
     assert search_res.status_code == 200
+    assert search_res.json()["total"] >= 5
+
+
+def test_group_leader_access_member_contact():
+    l_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-leader"})
+    l_token = l_login.json()["token"]
+    l_headers = {"Authorization": f"Bearer {l_token}"}
+    event_id = client.get("/api/v1/events").json()["items"][0]["id"]
+
+    client.post(f"/api/v1/events/{event_id}/registrations", json={
+        "role": "group_leader",
+        "groupCode": None,
+        "data": {
+            "basic": {"firstName": "Vedoucí", "lastName": "Skupiny", "birthDate": "1980-01-01"},
+            "contact": {"email": "leader@example.com", "phone": "+420123456789"},
+        }
+    }, headers=l_headers)
+    g_res = client.post(f"/api/v1/events/{event_id}/groups", json={"name": "Kmen"}, headers=l_headers)
+    join_code = g_res.json()["joinCode"]
+
+    m_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-participant"})
+    m_token = m_login.json()["token"]
+    m_headers = {"Authorization": f"Bearer {m_token}"}
+    m_reg = client.post(f"/api/v1/events/{event_id}/registrations", json={
+        "role": "participant",
+        "groupCode": join_code,
+        "data": {
+            "basic": {"firstName": "Člen", "lastName": "Skupiny", "birthDate": "2005-01-01"},
+            "contact": {"email": "member@example.com", "phone": "+420123456789"},
+        }
+    }, headers=m_headers).json()
+
+    # Leader requests member contact category
+    leader_get = client.get(f"/api/v1/events/{event_id}/registrations/{m_reg['id']}?categories=contact", headers=l_headers)
+    assert leader_get.status_code == 200
+    data = leader_get.json()
+    assert "contact" in data["data"]
+    assert data["data"]["contact"]["email"] == "member@example.com"
 
 
 def test_performance_2000_registrations():
@@ -154,21 +193,60 @@ def test_performance_2000_registrations():
     org_headers = {"Authorization": f"Bearer {org_token}"}
     event_id = client.get("/api/v1/events").json()["items"][0]["id"]
 
-    bulk_res = client.post("/api/v1/test/bulk-users", json={"count": 100, "eventId": event_id, "registered": False})
-    for item in bulk_res.json()["items"]:
-        u_headers = {"Authorization": f"Bearer {item['token']}"}
-        client.post(f"/api/v1/events/{event_id}/registrations", json={
-            "role": "participant",
-            "groupCode": None,
-            "data": {
-                "basic": {"firstName": "Perf", "lastName": "Test", "birthDate": "1995-01-01"},
-                "contact": {"email": item["email"], "phone": "+420123456789"},
-            }
-        }, headers=u_headers)
+    import uuid
+    from app.database import SessionLocal
+    from app.models import Registration, User
 
-    start_time = time.time()
-    res = client.get(f"/api/v1/events/{event_id}/registrations?pageSize=200", headers=org_headers)
-    duration = time.time() - start_time
+    db = SessionLocal()
+    try:
+        ev_uuid = uuid.UUID(event_id)
+        existing_count = db.query(Registration).filter(Registration.event_id == ev_uuid).count()
+        if existing_count < 2000:
+            to_add_users = []
+            to_add_regs = []
+            for i in range(2000 - existing_count):
+                u_id = uuid.uuid4()
+                u = User(
+                    id=u_id,
+                    skautis_person_id=f"p-perf-{i}",
+                    email=f"perf{i}@skaut.cz",
+                    display_name=f"PerfUser {i}",
+                    first_name=f"Jmeno{i}",
+                    last_name=f"Prijmeni{i}",
+                    birth_date=date(2000, 1, 1),
+                    unit="1. oddíl"
+                )
+                to_add_users.append(u)
+                reg = Registration(
+                    event_id=ev_uuid,
+                    user_id=u_id,
+                    code=f"PERF{i:04d}",
+                    roles=["participant"],
+                    status="completed",
+                    first_name=f"Jmeno{i}",
+                    last_name=f"Prijmeni{i}",
+                    birth_date=date(2000, 1, 1),
+                    email=f"perf{i}@skaut.cz",
+                    phone="+420123456789"
+                )
+                to_add_regs.append(reg)
+            db.bulk_save_objects(to_add_users)
+            db.bulk_save_objects(to_add_regs)
+            db.commit()
+    finally:
+        db.close()
 
-    assert res.status_code == 200
-    assert duration < 1.0
+    # Measure p95 over 20 requests
+    durations = []
+    for _ in range(20):
+        start_time = time.time()
+        res = client.get(f"/api/v1/events/{event_id}/registrations?pageSize=50", headers=org_headers)
+        duration = time.time() - start_time
+        assert res.status_code == 200
+        durations.append(duration)
+
+    durations.sort()
+    p95_index = int(len(durations) * 0.95)
+    p95_duration = durations[p95_index]
+
+    assert p95_duration < 1.0

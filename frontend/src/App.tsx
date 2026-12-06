@@ -105,6 +105,17 @@ export default function App() {
     maxGroupSize: '15',
     organizerUserIds: [] as string[],
   });
+  const [activeTab, setActiveTab] = useState<'my' | 'admin'>('my');
+  const [adminRegistrations, setAdminRegistrations] = useState<any[]>([]);
+  const [adminTotal, setAdminTotal] = useState(0);
+  const [adminQuery, setAdminQuery] = useState('');
+  const [filterRole, setFilterRole] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
+  const [filterMinorWithoutGroup, setFilterMinorWithoutGroup] = useState(false);
+  const [adminPage, setAdminPage] = useState(1);
+  const [selectedParticipantDetail, setSelectedParticipantDetail] = useState<any | null>(null);
+  const [editingRolesRegId, setEditingRolesRegId] = useState<string | null>(null);
+  const [editingRolesList, setEditingRolesList] = useState<string[]>([]);
 
   const API_BASE = '/api/v1';
 
@@ -130,6 +141,76 @@ export default function App() {
       setSelectedGroupDetail(null);
     }
   }, [selectedEventId, token]);
+
+  useEffect(() => {
+    if (selectedEventId && activeTab === 'admin') {
+      fetchAdminRegistrations(selectedEventId);
+    }
+  }, [selectedEventId, activeTab, adminQuery, filterRole, filterStatus, filterMinorWithoutGroup, adminPage]);
+
+  const fetchAdminRegistrations = async (eventId: string) => {
+    try {
+      let url = `${API_BASE}/events/${eventId}/registrations?page=${adminPage}&pageSize=20`;
+      if (adminQuery.trim()) url += `&q=${encodeURIComponent(adminQuery.trim())}`;
+      if (filterRole) url += `&role=${filterRole}`;
+      if (filterStatus) url += `&status=${filterStatus}`;
+      if (filterMinorWithoutGroup) url += `&minorWithoutGroup=true`;
+
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdminRegistrations(data.items || []);
+        setAdminTotal(data.total || 0);
+      } else {
+        setAdminRegistrations([]);
+        setAdminTotal(0);
+      }
+    } catch (e) {
+      setAdminRegistrations([]);
+    }
+  };
+
+  const handleFetchParticipantDetail = async (eventId: string, regId: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/registrations/${regId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSelectedParticipantDetail(data);
+      } else {
+        const err = await res.json();
+        alert(err.detail || 'Chyba při načítání detailu (403 Forbidden)');
+      }
+    } catch (e) {
+      alert('Síťová chyba');
+    }
+  };
+
+  const handleSaveRoles = async (eventId: string, regId: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/registrations/${regId}/roles`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ roles: editingRolesList }),
+      });
+      if (res.ok) {
+        setSuccessMsg('Role byly úspěšně aktualizovány.');
+        setEditingRolesRegId(null);
+        fetchAdminRegistrations(eventId);
+      } else {
+        const err = await res.json();
+        setError(err.detail?.detail || err.title || 'Chyba při změně rolí.');
+      }
+    } catch (e) {
+      setError('Síťová chyba.');
+    }
+  };
 
   const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -738,8 +819,133 @@ export default function App() {
                   <p>Infrastruktura, autentizace, správa akcí, registrace jednotlivce, 4 kategorie údajů, unikátní 8místný kód a úprava údajů jsou plně aktivní.</p>
                 </div>
 
-                {/* SLICE-2 Registration section */}
-                <div className="border-t border-slate-200 pt-6">
+                {/* SLICE-4 Tabs for authorized users */}
+                {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || '')) || myRegistration?.roles?.includes('medic')) && (
+                  <div className="flex border-b border-slate-200 mb-6">
+                    <button
+                      onClick={() => setActiveTab('my')}
+                      className={`px-4 py-2.5 font-medium text-sm border-b-2 transition ${activeTab === 'my' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-800'}`}
+                    >
+                      Moje registrace & Skupina (SLICE-2 & 3)
+                    </button>
+                    <button
+                      onClick={() => setActiveTab('admin')}
+                      className={`px-4 py-2.5 font-medium text-sm border-b-2 transition ${activeTab === 'admin' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-800'}`}
+                    >
+                      Přehled účastníků & Správa rolí (SLICE-4)
+                    </button>
+                  </div>
+                )}
+
+                {activeTab === 'admin' && (user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || '')) || myRegistration?.roles?.includes('medic')) && (
+                  <div className="space-y-6 mb-6">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
+                      <h5 className="font-bold text-slate-800 text-sm">Filtry a vyhledávání účastníků (US-F8.2)</h5>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                        <input
+                          type="text"
+                          placeholder="Hledat (jméno, e-mail, kód)..."
+                          value={adminQuery}
+                          onChange={(e) => setAdminQuery(e.target.value)}
+                          className="border border-slate-300 rounded px-3 py-1.5 text-sm"
+                        />
+                        <select
+                          value={filterRole}
+                          onChange={(e) => setFilterRole(e.target.value)}
+                          className="border border-slate-300 rounded px-3 py-1.5 text-sm bg-white"
+                        >
+                          <option value="">Všechny role</option>
+                          <option value="participant">Účastník</option>
+                          <option value="group_leader">Vedoucí skupiny</option>
+                          <option value="medic">Zdravotník</option>
+                          <option value="program_team">Tým programu</option>
+                          <option value="organizer">Pořadatel</option>
+                        </select>
+                        <select
+                          value={filterStatus}
+                          onChange={(e) => setFilterStatus(e.target.value)}
+                          className="border border-slate-300 rounded px-3 py-1.5 text-sm bg-white"
+                        >
+                          <option value="">Všechny stavy</option>
+                          <option value="completed">Dokončeno</option>
+                          <option value="awaiting_group">Čeká na skupinu</option>
+                        </select>
+                        <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={filterMinorWithoutGroup}
+                            onChange={(e) => setFilterMinorWithoutGroup(e.target.checked)}
+                            className="rounded text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <span>Nezletilí bez skupiny</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                      <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                        <h5 className="font-bold text-slate-800 text-sm">Seznam registrovaných (Celkem: {adminTotal})</h5>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-100 text-slate-600 uppercase font-semibold">
+                            <tr>
+                              <th className="px-4 py-2">Kód</th>
+                              <th className="px-4 py-2">Jméno a příjmení</th>
+                              <th className="px-4 py-2">Věk</th>
+                              <th className="px-4 py-2">Role</th>
+                              <th className="px-4 py-2">Skupina</th>
+                              <th className="px-4 py-2">Stav</th>
+                              <th className="px-4 py-2 text-right">Akce</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {adminRegistrations.map((reg: any) => (
+                              <tr key={reg.id} className="hover:bg-slate-50">
+                                <td className="px-4 py-2.5 font-mono font-bold text-emerald-800">{reg.code}</td>
+                                <td className="px-4 py-2.5 font-medium text-slate-800">
+                                  {reg.data?.basic?.firstName} {reg.data?.basic?.lastName}
+                                  {reg.isMinor && <span className="ml-2 bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[10px]">Nezletilý</span>}
+                                </td>
+                                <td className="px-4 py-2.5 text-slate-600">{reg.ageAtEventStart} let</td>
+                                <td className="px-4 py-2.5 text-slate-600">{reg.roles.join(', ')}</td>
+                                <td className="px-4 py-2.5 text-slate-600">{reg.groupName || '–'}</td>
+                                <td className="px-4 py-2.5">
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${reg.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                                    {reg.status}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-2.5 text-right space-x-2">
+                                  <button
+                                    onClick={() => handleFetchParticipantDetail(selectedEventId!, reg.id)}
+                                    className="text-sky-700 hover:underline font-medium"
+                                  >
+                                    Detail
+                                  </button>
+                                  {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || ''))) && (
+                                    <button
+                                      onClick={() => {
+                                        setEditingRolesRegId(reg.id);
+                                        setEditingRolesList(reg.roles || ['participant']);
+                                      }}
+                                      className="text-purple-700 hover:underline font-medium"
+                                    >
+                                      Role
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'my' && (
+                  /* SLICE-2 Registration section */
+                  <div className="border-t border-slate-200 pt-6">
                   <h4 className="text-xl font-bold text-slate-800 mb-4">Registrace na akci & Správa údajů (SLICE-2)</h4>
                   {myRegistration ? (
                     <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6 space-y-4">
