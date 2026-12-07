@@ -219,6 +219,7 @@ def serialize_registration(reg: Registration, viewer: User, event: Event, db: Se
         "status": reg.status,
         "blockingReasons": blocking_reasons,
         "groupId": str(reg.group_id) if reg.group_id else None,
+        "groupName": reg.group.name if reg.group else None,
         "ageAtEventStart": age,
         "isMinor": is_minor,
         "visibleCategories": visible_categories,
@@ -283,6 +284,15 @@ def list_registrations(
 
     filtered = []
     for r in regs:
+        if q:
+            q_norm = remove_diacritics(q).lower()
+            fn = remove_diacritics(r.first_name or "").lower()
+            ln = remove_diacritics(r.last_name or "").lower()
+            email = remove_diacritics(r.email or "").lower()
+            code = remove_diacritics(r.code or "").lower()
+            full_name = f"{fn} {ln}"
+            if not (q_norm in fn or q_norm in ln or q_norm in email or q_norm in code or q_norm in full_name):
+                continue
         if role:
             r_roles = r.roles or ["participant"]
             if not any(rol in r_roles for rol in role):

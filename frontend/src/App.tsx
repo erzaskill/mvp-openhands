@@ -73,7 +73,7 @@ export default function App() {
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
 
   const [myRegistration, setMyRegistration] = useState<Registration | null>(null);
-  const [, setGroups] = useState<any[]>([]);
+  const [groups, setGroups] = useState<any[]>([]);
   const [selectedGroupDetail, setSelectedGroupDetail] = useState<any | null>(null);
   const [newGroupName, setNewGroupName] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState('');
@@ -111,6 +111,7 @@ export default function App() {
   const [adminQuery, setAdminQuery] = useState('');
   const [filterRole, setFilterRole] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
+  const [filterGroupId, setFilterGroupId] = useState('');
   const [filterMinorWithoutGroup, setFilterMinorWithoutGroup] = useState(false);
   const [adminPage, setAdminPage] = useState(1);
   const [selectedParticipantDetail, setSelectedParticipantDetail] = useState<any | null>(null);
@@ -146,13 +147,13 @@ export default function App() {
     if (selectedEventId && activeTab === 'admin') {
       fetchAdminRegistrations(selectedEventId);
     }
-  }, [selectedEventId, activeTab, adminQuery, filterRole, filterStatus, filterMinorWithoutGroup, adminPage]);
+  }, [selectedEventId, activeTab, adminQuery, filterRole, filterStatus, filterGroupId, filterMinorWithoutGroup, adminPage]);
 
   useEffect(() => {
     setAdminPage(1);
     setSelectedParticipantDetail(null);
     setEditingRolesRegId(null);
-  }, [selectedEventId, token, activeTab, adminQuery, filterRole, filterStatus, filterMinorWithoutGroup]);
+  }, [selectedEventId, token, activeTab, adminQuery, filterRole, filterStatus, filterGroupId, filterMinorWithoutGroup]);
 
   const fetchAdminRegistrations = async (eventId: string) => {
     try {
@@ -160,6 +161,7 @@ export default function App() {
       if (adminQuery.trim()) url += `&q=${encodeURIComponent(adminQuery.trim())}`;
       if (filterRole) url += `&role=${filterRole}`;
       if (filterStatus) url += `&status=${filterStatus}`;
+      if (filterGroupId) url += `&groupId=${filterGroupId}`;
       if (filterMinorWithoutGroup) url += `&minorWithoutGroup=true`;
 
       const res = await fetch(url, {
@@ -847,7 +849,7 @@ export default function App() {
                   <div className="space-y-6 mb-6">
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
                       <h5 className="font-bold text-slate-800 text-sm">Filtry a vyhledávání účastníků (US-F8.2)</h5>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
                         <input
                           type="text"
                           placeholder="Hledat (jméno, e-mail, kód)..."
@@ -875,6 +877,17 @@ export default function App() {
                           <option value="">Všechny stavy</option>
                           <option value="completed">Dokončeno</option>
                           <option value="awaiting_group">Čeká na skupinu</option>
+                        </select>
+                        <select
+                          value={filterGroupId}
+                          onChange={(e) => setFilterGroupId(e.target.value)}
+                          className="border border-slate-300 rounded px-3 py-1.5 text-sm bg-white"
+                        >
+                          <option value="">Všechny skupiny</option>
+                          <option value="none">Bez skupiny</option>
+                          {groups.map((g: any) => (
+                            <option key={g.id} value={g.id}>{g.name}</option>
+                          ))}
                         </select>
                         <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                           <input
@@ -961,6 +974,10 @@ export default function App() {
                         <div className="flex justify-between items-center mb-3">
                           <h5 className="font-bold">Detail účastníka: {selectedParticipantDetail.code}</h5>
                           <button type="button" onClick={() => setSelectedParticipantDetail(null)}>Zavřít detail</button>
+                        </div>
+                        <div className="mb-3 flex flex-wrap gap-4 text-xs text-slate-700 bg-slate-50 p-2 rounded border border-slate-200">
+                          <div><span className="font-semibold">Role:</span> {selectedParticipantDetail.roles?.join(', ')}</div>
+                          <div><span className="font-semibold">Skupina:</span> {selectedParticipantDetail.groupName || '–'}</div>
                         </div>
                         <dl className="space-y-3 text-sm">
                           {Object.entries(selectedParticipantDetail.data || {}).map(([category, fields]) => (

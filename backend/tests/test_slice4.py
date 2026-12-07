@@ -150,6 +150,52 @@ def test_participant_overview_filters_and_search():
     assert search_res.json()["total"] >= 5
 
 
+def test_search_q_negative_and_exact_code_and_group_filter():
+    org_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-organizer"})
+    org_token = org_login.json()["token"]
+    org_headers = {"Authorization": f"Bearer {org_token}"}
+    event_id = client.get("/api/v1/events").json()["items"][0]["id"]
+
+    p_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-participant"})
+    p_token = p_login.json()["token"]
+    p_headers = {"Authorization": f"Bearer {p_token}"}
+    reg_res = client.post(f"/api/v1/events/{event_id}/registrations", json={
+        "role": "participant",
+        "groupCode": None,
+        "data": {
+            "basic": {"firstName": "UniqueTestName", "lastName": "UniqueLastName", "birthDate": "1990-01-01"},
+            "contact": {"email": "unique@example.com", "phone": "+420123456789"},
+        }
+    }, headers=p_headers)
+    assert reg_res.status_code == 201
+    reg_data = reg_res.json()
+    reg_code = reg_data["code"]
+    reg_id = reg_data["id"]
+
+    # 1. Negative search for non-existent name -> total 0
+    neg_res = client.get(f"/api/v1/events/{event_id}/registrations?q=NonExistentName12345", headers=org_headers)
+    assert neg_res.status_code == 200
+    assert neg_res.json()["total"] == 0
+
+    # 2. Exact unique registration code search -> total 1
+    code_res = client.get(f"/api/v1/events/{event_id}/registrations?q={reg_code}", headers=org_headers)
+    assert code_res.status_code == 200
+    assert code_res.json()["total"] == 1
+    assert code_res.json()["items"][0]["code"] == reg_code
+
+    # 3. Group filter test (groupId=none)
+    none_group_res = client.get(f"/api/v1/events/{event_id}/registrations?groupId=none", headers=org_headers)
+    assert none_group_res.status_code == 200
+    assert none_group_res.json()["total"] >= 1
+
+    # 4. Detail endpoint includes roles and groupName
+    detail_res = client.get(f"/api/v1/events/{event_id}/registrations/{reg_id}", headers=org_headers)
+    assert detail_res.status_code == 200
+    detail_json = detail_res.json()
+    assert "roles" in detail_json
+    assert "groupName" in detail_json
+
+
 def test_group_leader_access_member_contact():
     l_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-leader"})
     l_token = l_login.json()["token"]
