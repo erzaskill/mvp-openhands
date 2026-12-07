@@ -194,6 +194,7 @@ def test_performance_2000_registrations():
     event_id = client.get("/api/v1/events").json()["items"][0]["id"]
 
     import uuid
+
     from app.database import SessionLocal
     from app.models import Registration, User
 

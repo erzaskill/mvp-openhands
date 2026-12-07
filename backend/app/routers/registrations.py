@@ -237,13 +237,13 @@ def serialize_registration_list_item(reg: Registration, viewer: User, event: Eve
 def list_registrations(
     eventId: str,
     role: list[str] = Query(None),  # noqa: B008
-    groupId: str = Query(None),  # noqa: B008
-    status: str = Query(None),  # noqa: B008
-    minorWithoutGroup: bool = Query(None),  # noqa: B008
-    q: str = Query(None),  # noqa: B008
-    sort: str = Query("lastName"),  # noqa: B008
-    page: int = Query(1, ge=1),  # noqa: B008
-    pageSize: int = Query(20, ge=1, le=200),  # noqa: B008
+    groupId: str = Query(None),
+    status: str = Query(None),
+    minorWithoutGroup: bool = Query(None),
+    q: str = Query(None),
+    sort: str = Query("lastName"),
+    page: int = Query(1, ge=1),
+    pageSize: int = Query(20, ge=1, le=200),
     db: Session = Depends(get_db),  # noqa: B008
     current_user: User = Depends(get_current_user),  # noqa: B008
 ):
