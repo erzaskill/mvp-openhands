@@ -148,6 +148,12 @@ export default function App() {
     }
   }, [selectedEventId, activeTab, adminQuery, filterRole, filterStatus, filterMinorWithoutGroup, adminPage]);
 
+  useEffect(() => {
+    setAdminPage(1);
+    setSelectedParticipantDetail(null);
+    setEditingRolesRegId(null);
+  }, [selectedEventId, token, activeTab, adminQuery, filterRole, filterStatus, filterMinorWithoutGroup]);
+
   const fetchAdminRegistrations = async (eventId: string) => {
     try {
       let url = `${API_BASE}/events/${eventId}/registrations?page=${adminPage}&pageSize=20`;
@@ -939,7 +945,58 @@ export default function App() {
                           </tbody>
                         </table>
                       </div>
+                      <div className="flex items-center justify-between p-4 border-t border-slate-200 text-sm">
+                        <button type="button" disabled={adminPage <= 1} onClick={() => setAdminPage((page) => page - 1)} className="px-3 py-1 border rounded disabled:opacity-50">
+                          Předchozí
+                        </button>
+                        <span>Strana {adminPage} z {Math.max(1, Math.ceil(adminTotal / 20))}</span>
+                        <button type="button" disabled={adminPage * 20 >= adminTotal} onClick={() => setAdminPage((page) => page + 1)} className="px-3 py-1 border rounded disabled:opacity-50">
+                          Další
+                        </button>
+                      </div>
                     </div>
+
+                    {selectedParticipantDetail && (
+                      <section aria-label="Detail účastníka" className="bg-white border border-slate-200 rounded-xl p-4">
+                        <div className="flex justify-between items-center mb-3">
+                          <h5 className="font-bold">Detail účastníka: {selectedParticipantDetail.code}</h5>
+                          <button type="button" onClick={() => setSelectedParticipantDetail(null)}>Zavřít detail</button>
+                        </div>
+                        <dl className="space-y-3 text-sm">
+                          {Object.entries(selectedParticipantDetail.data || {}).map(([category, fields]) => (
+                            <div key={category}>
+                              <dt className="font-semibold">{({ basic: 'Základní údaje', contact: 'Kontaktní údaje', health: 'Zdravotní údaje', diet: 'Stravovací omezení' } as Record<string, string>)[category] || category}</dt>
+                              <dd className="space-y-1 break-words">
+                                {Object.entries((fields || {}) as Record<string, unknown>).map(([field, value]) => (
+                                  <div key={field}>
+                                    <span className="font-medium">{({ firstName: 'Jméno', lastName: 'Příjmení', birthDate: 'Datum narození', email: 'E-mail', phone: 'Telefon', conditions: 'Zdravotní omezení', allergies: 'Alergie', medications: 'Léky', restrictions: 'Stravovací omezení', note: 'Poznámka' } as Record<string, string>)[field] || field}: </span>
+                                    {value == null || value === '' ? 'Neuvedeno' : Array.isArray(value) ? value.join(', ') : String(value)}
+                                  </div>
+                                ))}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </section>
+                    )}
+
+                    {editingRolesRegId && (user.isAdmin || eventDetail.organizerUserIds?.includes(user.id)) && (
+                      <form onSubmit={(event) => { event.preventDefault(); handleSaveRoles(selectedEventId, editingRolesRegId); }} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3" aria-label="Úprava rolí účastníka">
+                        <h5 className="font-bold">Upravit role účastníka</h5>
+                        <div className="flex flex-wrap gap-4">
+                          {([['participant', 'Účastník'], ['group_leader', 'Vedoucí skupiny'], ['medic', 'Zdravotník'], ['program_team', 'Tým programu'], ['organizer', 'Pořadatel']] as const).map(([role, label]) => (
+                            <label key={role} className="flex items-center gap-2 text-sm">
+                              <input type="checkbox" checked={editingRolesList.includes(role)} onChange={(event) => setEditingRolesList((roles) => event.target.checked ? [...roles, role] : roles.filter((value) => value !== role))} />
+                              {label}
+                            </label>
+                          ))}
+                        </div>
+                        <div className="flex gap-3">
+                          <button type="submit" disabled={editingRolesList.length === 0} className="px-3 py-2 bg-emerald-700 text-white rounded disabled:opacity-50">Uložit role</button>
+                          <button type="button" onClick={() => setEditingRolesRegId(null)}>Zrušit úpravu rolí</button>
+                        </div>
+                      </form>
+                    )}
                   </div>
                 )}
 
@@ -1416,9 +1473,11 @@ export default function App() {
                         </button>
                       </div>
                     </form>
-                  )
+                  )}
                 </div>
-              </div>)} ) : (
+                )}
+              </div>
+            ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {events.map((ev) => (
                   <div
