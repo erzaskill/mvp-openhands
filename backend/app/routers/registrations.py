@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import AuditLog, Event, Group, Registration, User
+from app.models import AuditLog, Event, Group, ProgramSignup, Registration, User
 from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/events/{eventId}/registrations", tags=["registrations"])
@@ -606,6 +606,36 @@ def update_registration_roles(
     db.commit()
 
     return serialize_registration(reg, current_user, event, db)
+@router.get("/me/schedule")
+def get_my_schedule(
+    eventId: str,
+    db: Session = Depends(get_db),  # noqa: B008
+    current_user: User = Depends(get_current_user),  # noqa: B008
+):
+    ev_uuid = uuid.UUID(eventId)
+    event = db.query(Event).filter(Event.id == ev_uuid).first()
+    if not event:
+        raise HTTPException(status_code=404, detail="Akce nenalezena")
+    reg = db.query(Registration).filter(Registration.event_id == event.id, Registration.user_id == current_user.id).first()
+    if not reg:
+        raise HTTPException(status_code=404, detail="Registrace nenalezena")
+
+    signups = db.query(ProgramSignup).filter(ProgramSignup.registration_id == reg.id).all()
+    programs = [s.program for s in signups if s.program]
+    programs.sort(key=lambda p: p.starts_at)
+
+    items = []
+    for p in programs:
+        items.append({
+            "programId": str(p.id),
+            "name": p.name,
+            "startsAt": p.starts_at.isoformat() if p.starts_at else None,
+            "endsAt": p.ends_at.isoformat() if p.ends_at else None,
+            "location": p.location,
+        })
+
+    return {"items": items}
+
 
 
 

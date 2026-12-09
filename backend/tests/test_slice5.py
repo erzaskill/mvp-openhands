@@ -3,7 +3,7 @@ from __future__ import annotations
 import concurrent.futures
 import os
 import time
-from datetime import date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -37,7 +37,7 @@ def test_program_creation_and_validation():
     event_id = client.get("/api/v1/events").json()["items"][0]["id"]
 
     # 1. Invalid time range (endsAt <= startsAt) -> 422
-    now = datetime.utcnow()
+    now = datetime.now(UTC).replace(tzinfo=None)
     start_str = now.isoformat()
     end_str = (now - timedelta(hours=1)).isoformat()
     res = client.post(f"/api/v1/events/{event_id}/programs", json={
@@ -113,7 +113,7 @@ def test_program_signup_validation_and_schedule():
     org_headers = {"Authorization": f"Bearer {org_token}"}
     event_id = client.get("/api/v1/events").json()["items"][0]["id"]
 
-    now = datetime.utcnow()
+    now = datetime.now(UTC).replace(tzinfo=None)
     start1 = now + timedelta(days=1)
     end1 = start1 + timedelta(hours=1)
     p1_res = client.post(f"/api/v1/events/{event_id}/programs", json={
@@ -210,7 +210,7 @@ def test_concurrency_300_users_capacity_20():
     org_headers = {"Authorization": f"Bearer {org_token}"}
     event_id = client.get("/api/v1/events").json()["items"][0]["id"]
 
-    now = datetime.utcnow()
+    now = datetime.now(UTC).replace(tzinfo=None)
     start_dt = now + timedelta(days=2)
     end_dt = start_dt + timedelta(hours=1)
 
@@ -225,7 +225,7 @@ def test_concurrency_300_users_capacity_20():
     prog_id = prog_res.json()["id"]
 
     # Bulk create 300 users and register them
-    bulk_res = client.post(f"/api/v1/test/bulk-users", json={"count": 300, "eventId": event_id, "registered": True})
+    bulk_res = client.post("/api/v1/test/bulk-users", json={"count": 300, "eventId": event_id, "registered": True})
     assert bulk_res.status_code == 200
     users_data = bulk_res.json()["items"]
 
@@ -252,7 +252,7 @@ def test_concurrency_300_users_capacity_20():
     # Verify via occupancy and signups list
     occ_res = client.get(f"/api/v1/events/{event_id}/programs/occupancy", headers=org_headers)
     assert occ_res.status_code == 200
-    prog_occ = occ_res.json()["items"][0]
+    prog_occ = next(item for item in occ_res.json()["items"] if item["programId"] == prog_id)
     assert prog_occ["signedUpCount"] == 20
     assert prog_occ["freeSpots"] == 0
     assert prog_occ["fillRate"] == 1.0

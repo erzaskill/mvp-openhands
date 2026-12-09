@@ -9,8 +9,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.database import Base, engine, get_db
-from app.models import AuthToken, Event, Group, Program, ProgramSignup, Registration, User, event_organizers
+from app.database import get_db
+from app.models import (
+    AuthToken,
+    Event,
+    Group,
+    Program,
+    ProgramSignup,
+    Registration,
+    User,
+    event_organizers,
+)
 from app.routers.auth import SEED_PERSONS
 
 router = APIRouter(prefix="/test", tags=["test-support"])

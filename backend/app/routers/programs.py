@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -25,22 +25,14 @@ def get_event_or_404(event_id: str, db: Session) -> Event:
 
 
 def check_program_manager(user: User, event: Event, db: Session) -> bool:
-    if user.is_admin:
-        return True
-    if any(org.id == user.id for org in event.organizers):
+    if user.is_admin or any(org.id == user.id for org in event.organizers):
         return True
     reg = db.query(Registration).filter(Registration.event_id == event.id, Registration.user_id == user.id).first()
-    if reg and any(r in (reg.roles or []) for r in ["program_team", "organizer"]):
-        return True
-    return False
+    return bool(reg and any(r in (reg.roles or []) for r in ["program_team", "organizer"]))
 
 
 def check_organizer_or_admin(user: User, event: Event, db: Session) -> bool:
-    if user.is_admin:
-        return True
-    if any(org.id == user.id for org in event.organizers):
-        return True
-    return False
+    return bool(user.is_admin or any(org.id == user.id for org in event.organizers))
 
 
 def serialize_program(program: Program, current_user: User | None = None, db: Session | None = None) -> dict:
@@ -78,8 +70,8 @@ def serialize_program(program: Program, current_user: User | None = None, db: Se
 @router.get("")
 def list_programs(
     eventId: str,
-    from_time: datetime | None = Query(None, alias="from"),
-    to_time: datetime | None = Query(None, alias="to"),
+    from_time: datetime | None = Query(None, alias="from"),  # noqa: B008
+    to_time: datetime | None = Query(None, alias="to"),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
     current_user: User | None = Depends(get_optional_current_user),  # noqa: B008
 ):
@@ -275,12 +267,12 @@ def patch_program(
     starts_at = program.starts_at
     ends_at = program.ends_at
 
-    if "startsAt" in payload and payload["startsAt"]:
+    if payload.get("startsAt"):
         try:
             starts_at = datetime.fromisoformat(payload["startsAt"])
         except ValueError:
             raise HTTPException(status_code=422, detail="Neplatný formát startsAt")
-    if "endsAt" in payload and payload["endsAt"]:
+    if payload.get("endsAt"):
         try:
             ends_at = datetime.fromisoformat(payload["endsAt"])
         except ValueError:
@@ -332,7 +324,6 @@ def delete_program(
 
     db.delete(program)
     db.commit()
-    return None
 
 
 @router.post("/{programId}/signups", status_code=201)
@@ -375,7 +366,7 @@ def signup_program(
         )
 
     # 3. Check program selection window
-    now = datetime.utcnow()
+    now = datetime.now(UTC).replace(tzinfo=None)
     if now < event.program_selection_opens_at or now > event.program_selection_closes_at:
         raise HTTPException(
             status_code=409,
@@ -478,7 +469,7 @@ def signup_program(
     return {
         "programId": str(program.id),
         "registrationId": str(reg.id),
-        "createdAt": signup.created_at.isoformat() if signup.created_at else datetime.utcnow().isoformat(),
+        "createdAt": signup.created_at.isoformat() if signup.created_at else datetime.now(UTC).replace(tzinfo=None).isoformat(),
         "freeSpots": free_spots,
     }
 
@@ -516,7 +507,7 @@ def list_program_signups(
                 "code": reg.code,
                 "firstName": reg.first_name,
                 "lastName": reg.last_name,
-                "signedUpAt": s.created_at.isoformat() if s.created_at else datetime.utcnow().isoformat(),
+                "signedUpAt": s.created_at.isoformat() if s.created_at else datetime.now(UTC).replace(tzinfo=None).isoformat(),
             })
 
     return {
@@ -544,7 +535,7 @@ def signout_program(
         raise HTTPException(status_code=404, detail="Registrace nenalezena")
 
     # Check program selection window open for sign-out
-    now = datetime.utcnow()
+    now = datetime.now(UTC).replace(tzinfo=None)
     if now > event.program_selection_closes_at:
         raise HTTPException(
             status_code=409,
@@ -577,32 +568,3 @@ def signout_program(
     db.add(audit)
     db.commit()
 
-    return None
-
-
-@router.get("/registrations/me/schedule")
-def get_my_schedule(
-    eventId: str,
-    db: Session = Depends(get_db),  # noqa: B008
-    current_user: User = Depends(get_current_user),  # noqa: B008
-):
-    event = get_event_or_404(eventId, db)
-    reg = db.query(Registration).filter(Registration.event_id == event.id, Registration.user_id == current_user.id).first()
-    if not reg:
-        raise HTTPException(status_code=404, detail="Registrace nenalezena")
-
-    signups = db.query(ProgramSignup).filter(ProgramSignup.registration_id == reg.id).all()
-    programs = [s.program for s in signups if s.program]
-    programs.sort(key=lambda p: p.starts_at)
-
-    items = []
-    for p in programs:
-        items.append({
-            "programId": str(p.id),
-            "name": p.name,
-            "startsAt": p.starts_at.isoformat() if p.starts_at else None,
-            "endsAt": p.ends_at.isoformat() if p.ends_at else None,
-            "location": p.location,
-        })
-
-    return {"items": items}
