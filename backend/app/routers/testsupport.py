@@ -6,10 +6,11 @@ import uuid
 from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.database import get_db
-from app.models import AuthToken, Event, Group, Program, Registration, User, event_organizers
+from app.database import Base, engine, get_db
+from app.models import AuthToken, Event, Group, Program, ProgramSignup, Registration, User, event_organizers
 from app.routers.auth import SEED_PERSONS
 
 router = APIRouter(prefix="/test", tags=["test-support"])
@@ -24,7 +25,14 @@ def check_test_env():
 def test_reset(db: Session = Depends(get_db)):  # noqa: B008
     check_test_env()
 
+    db.execute(text("ALTER TABLE program_signups ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"))
+    db.commit()
+
     db.query(AuthToken).delete()
+    db.query(ProgramSignup).delete()
+    db.query(Group).update({Group.leader_registration_id: None})
+    db.query(Registration).update({Registration.group_id: None})
+    db.commit()
     db.query(Registration).delete()
     db.query(Group).delete()
     db.query(Program).delete()
@@ -190,7 +198,24 @@ def test_bulk_users(payload: dict, db: Session = Depends(get_db)):  # noqa: B008
 
         reg_id = None
         if registered:
-            pass
+            from app.models import Registration
+            code = f"BULK{i:04d}"
+            reg = Registration(
+                event_id=event.id,
+                user_id=u.id,
+                code=code,
+                roles=["participant"],
+                status="completed",
+                first_name=u.first_name,
+                last_name=u.last_name,
+                birth_date=u.birth_date,
+                email=u.email,
+                phone="+420123456789",
+            )
+            db.add(reg)
+            db.commit()
+            db.refresh(reg)
+            reg_id = str(reg.id)
 
         items.append({
             "userId": str(u.id),
