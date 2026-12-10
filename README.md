@@ -8,6 +8,10 @@ Stav k10.12.2026: PLAN a všechny řezy SLICE-1 až6 přijaty, SLICE-5 a6 **se z
 
 Poslední kontrola:43 backendových testů a frontend build prošly. Exportní oprávnění a UI exportu/historie ověřeny. Ruff má5 nálezů; historie UI ukazuje prvních20 záznamů bez přepínání stránek; známé vady validace rolí SLICE-5 zůstávají. Plný Compose build/up nebyl nezávisle ověřen.
 
+## Předávací balíček pro tým
+
+[Předávací balíček varianty C (ZIP)](handoff/variant-c-2026-12-10.zip?raw=true) obsahuje shrnutí, závěrečnou zprávu, metriky, přehled důkazů a známých omezení. Bez krátké zprávy pro tým a bez surových konverzací. Balíček popisuje zmrazený výsledek na commitu `ec4bca5f9a28a69fcf055be01283f89ebf17efda`.
+
 ## Archiv přípravy prostředí
 
 Následující text je historický záznam přípravy; věty o nezahájeném experimentu a neimplementovaném MVP popisují tehdejší stav, nikoli současnost. Aktuální závazný stav je ve zprávě výše.
