@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.database import Base, engine
 from app.routers.auth import router as auth_router
 from app.routers.events import router as events_router
+from app.routers.exports import router as exports_router
 from app.routers.groups import router as groups_router
 from app.routers.programs import router as programs_router
 from app.routers.registrations import router as registrations_router
@@ -117,6 +118,7 @@ api_v1_router.include_router(events_router)
 api_v1_router.include_router(registrations_router)
 api_v1_router.include_router(groups_router)
 api_v1_router.include_router(programs_router)
+api_v1_router.include_router(exports_router)
 api_v1_router.include_router(test_support_router)
 
 app.include_router(api_v1_router)

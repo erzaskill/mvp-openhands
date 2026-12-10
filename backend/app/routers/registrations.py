@@ -597,10 +597,10 @@ def update_registration_roles(
     audit = AuditLog(
         event_id=event.id,
         actor_user_id=current_user.id,
-        action="registration.roles_updated",
+        action="registration.roles_changed",
         target_type="registration",
         target_id=str(reg.id),
-        details={"oldRoles": old_roles, "newRoles": new_roles},
+        details={"before": old_roles, "after": new_roles, "targetRegistrationId": str(reg.id)},
     )
     db.add(audit)
     db.commit()

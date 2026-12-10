@@ -105,7 +105,15 @@ export default function App() {
     maxGroupSize: '15',
     organizerUserIds: [] as string[],
   });
-  const [activeTab, setActiveTab] = useState<'my' | 'programs' | 'schedule' | 'occupancy' | 'admin'>('programs');
+  const [activeTab, setActiveTab] = useState<'my' | 'programs' | 'schedule' | 'occupancy' | 'admin' | 'exports' | 'audit'>('programs');
+  const [exportColumns, setExportColumns] = useState<any[]>([]);
+  const [selectedExportColumns, setSelectedExportColumns] = useState<string[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditPage] = useState(1);
+  const [auditActionFilter, setAuditActionFilter] = useState('');
+  const [auditActorFilter, setAuditActorFilter] = useState('');
+  const [auditTargetFilter, setAuditTargetFilter] = useState('');
   const [adminRegistrations, setAdminRegistrations] = useState<any[]>([]);
   const [adminTotal, setAdminTotal] = useState(0);
   const [adminQuery, setAdminQuery] = useState('');
@@ -201,6 +209,103 @@ export default function App() {
       fetchAdminRegistrations(selectedEventId);
     }
   }, [selectedEventId, activeTab, adminQuery, filterRole, filterStatus, filterGroupId, filterMinorWithoutGroup, adminPage]);
+  useEffect(() => {
+    if (selectedEventId && activeTab === 'exports') {
+      fetchExportColumns(selectedEventId);
+    }
+    if (selectedEventId && activeTab === 'audit') {
+      fetchAuditLogs(selectedEventId);
+    }
+  }, [selectedEventId, activeTab, auditPage, auditActionFilter, auditActorFilter, auditTargetFilter]);
+
+  const fetchExportColumns = async (eventId: string) => {
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/exports/columns`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setExportColumns(data.items || []);
+      } else {
+        setExportColumns([]);
+      }
+    } catch (e) {
+      setExportColumns([]);
+    }
+  };
+
+  const fetchAuditLogs = async (eventId: string) => {
+    if (!token) return;
+    try {
+      let url = `${API_BASE}/events/${eventId}/audit-log?page=${auditPage}&pageSize=20`;
+      if (auditActionFilter) url += `&action=${encodeURIComponent(auditActionFilter)}`;
+      if (auditActorFilter) url += `&actorUserId=${encodeURIComponent(auditActorFilter)}`;
+      if (auditTargetFilter) url += `&targetRegistrationId=${encodeURIComponent(auditTargetFilter)}`;
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAuditLogs(data.items || []);
+        setAuditTotal(data.total || 0);
+      } else {
+        setAuditLogs([]);
+        setAuditTotal(0);
+      }
+    } catch (e) {
+      setAuditLogs([]);
+      setAuditTotal(0);
+    }
+  };
+
+  const handleRunExport = async (eventId: string) => {
+    if (!token) return;
+    if (selectedExportColumns.length === 0) {
+      setError('Vyberte alespoň jeden sloupec pro export.');
+      return;
+    }
+    try {
+      const filters: any = {};
+      if (filterRole) filters.role = [filterRole];
+      if (filterStatus) filters.status = filterStatus;
+      if (filterGroupId) filters.groupId = filterGroupId;
+      if (filterMinorWithoutGroup) filters.minorWithoutGroup = true;
+      if (adminQuery) filters.q = adminQuery;
+
+      const res = await fetch(`${API_BASE}/events/${eventId}/exports`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ columns: selectedExportColumns, filters }),
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const disposition = res.headers.get('Content-Disposition');
+        let filename = `export-${eventId}.csv`;
+        if (disposition && disposition.includes('filename=')) {
+          const match = disposition.match(/filename="(.+?)"/);
+          if (match && match[1]) filename = match[1];
+        }
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setSuccessMsg('Export byl úspěšně stažen.');
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setError(errData.detail || 'Export se zdařil s chybou.');
+      }
+    } catch (e) {
+      setError('Chyba při exportu dat.');
+    }
+  };
+
 
   useEffect(() => {
     setAdminPage(1);
@@ -1175,6 +1280,22 @@ export default function App() {
                       Přehled účastníků & Správa rolí (SLICE-4)
                     </button>
                   )}
+                  {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || '')) || myRegistration?.roles?.includes('medic')) && (
+                    <button
+                      onClick={() => setActiveTab('exports')}
+                      className={`px-4 py-2.5 font-medium text-sm border-b-2 transition ${activeTab === 'exports' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-800'}`}
+                    >
+                      Export dat (US-F8.4)
+                    </button>
+                  )}
+                  {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || ''))) && (
+                    <button
+                      onClick={() => setActiveTab('audit')}
+                      className={`px-4 py-2.5 font-medium text-sm border-b-2 transition ${activeTab === 'audit' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-800'}`}
+                    >
+                      Historie operací / Audit Log (US-F9.2)
+                    </button>
+                  )}
                 </div>
 
                 {/* Programs Tab View (US-F7.1, F7.2, F7.4) */}
@@ -1583,6 +1704,137 @@ export default function App() {
                     )}
                   </div>
                 )}
+
+                {activeTab === 'exports' && (user?.isAdmin || eventDetail?.organizerUserIds?.includes(user?.id || '') || myRegistration?.roles?.includes('medic')) && (
+                  <div className="space-y-6 mb-6 bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+                    <h3 className="text-xl font-bold text-slate-800">Export dat do CSV s výběrem sloupců (US-F8.4)</h3>
+                    <p className="text-sm text-slate-600">Vyberte sloupce, které chcete exportovat. Ve výchozím stavu není vybrán žádný sloupec. Export respektuje aktuálně nastavené filtry a vaše oprávnění.</p>
+                    
+                    <div className="space-y-4">
+                      <div className="flex gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedExportColumns(exportColumns.map(c => c.key))}
+                          className="px-3 py-1 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded text-xs font-medium"
+                        >
+                          Vybrat vše
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedExportColumns([])}
+                          className="px-3 py-1 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded text-xs font-medium"
+                        >
+                          Zrušit výběr
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        {exportColumns.map((col: any) => (
+                          <label key={col.key} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={selectedExportColumns.includes(col.key)}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setSelectedExportColumns(prev => checked ? [...prev, col.key] : prev.filter(k => k !== col.key));
+                              }}
+                              className="rounded text-emerald-600 focus:ring-emerald-500"
+                            />
+                            <span>{col.label} <span className="text-xs text-slate-500 font-mono">({col.category})</span></span>
+                          </label>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2">
+                        <div className="text-xs text-slate-500">
+                          Vybráno sloupců: <span className="font-bold text-slate-800">{selectedExportColumns.length}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRunExport(selectedEventId)}
+                          disabled={selectedExportColumns.length === 0}
+                          className="bg-emerald-700 hover:bg-emerald-800 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition shadow-sm disabled:opacity-50"
+                        >
+                          Stáhnout CSV export (UTF-8 s BOM)
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'audit' && (user?.isAdmin || eventDetail?.organizerUserIds?.includes(user?.id || '')) && (
+                  <div className="space-y-6 mb-6 bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+                    <h3 className="text-xl font-bold text-slate-800">Historie operací / Audit Log (US-F9.2) – Celkem záznamů: {auditTotal}</h3>
+                    <p className="text-sm text-slate-600">Přehled zaznamenaných změn a operací na akci, seřazený od nejnovějšího.</p>
+
+                    <div className="flex flex-wrap gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                      <select
+                        value={auditActionFilter}
+                        onChange={(e) => setAuditActionFilter(e.target.value)}
+                        className="border border-slate-300 rounded px-3 py-1.5 text-sm bg-white"
+                      >
+                        <option value="">Všechny typy operací</option>
+                        <option value="registration.created">registration.created</option>
+                        <option value="registration.updated">registration.updated</option>
+                        <option value="registration.roles_changed">registration.roles_changed</option>
+                        <option value="group.created">group.created</option>
+                        <option value="group.member_joined">group.member_joined</option>
+                        <option value="group.member_removed">group.member_removed</option>
+                        <option value="program.signed_up">program.signed_up</option>
+                        <option value="program.signed_out">program.signed_out</option>
+                        <option value="export.created">export.created</option>
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Filtrovat dle aktéra (User UUID)..."
+                        value={auditActorFilter}
+                        onChange={(e) => setAuditActorFilter(e.target.value)}
+                        className="border border-slate-300 rounded px-3 py-1.5 text-sm"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Filtrovat dle dotčeného ID..."
+                        value={auditTargetFilter}
+                        onChange={(e) => setAuditTargetFilter(e.target.value)}
+                        className="border border-slate-300 rounded px-3 py-1.5 text-sm"
+                      />
+                    </div>
+
+                    <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-100 text-slate-600 uppercase font-semibold">
+                            <tr>
+                              <th className="px-4 py-2">Čas</th>
+                              <th className="px-4 py-2">Akce</th>
+                              <th className="px-4 py-2">Typ cíle</th>
+                              <th className="px-4 py-2">Aktér (UUID)</th>
+                              <th className="px-4 py-2">Podrobnosti</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {auditLogs.length === 0 ? (
+                              <tr>
+                                <td colSpan={5} className="px-4 py-6 text-center text-slate-500">Žádné záznamy v historii</td>
+                              </tr>
+                            ) : (
+                              auditLogs.map((log: any) => (
+                                <tr key={log.id} className="hover:bg-slate-50">
+                                  <td className="px-4 py-2 font-mono text-slate-600">{log.at ? new Date(log.at).toLocaleString('cs-CZ') : '–'}</td>
+                                  <td className="px-4 py-2 font-semibold text-emerald-800">{log.action}</td>
+                                  <td className="px-4 py-2">{log.targetType || '–'}</td>
+                                  <td className="px-4 py-2 font-mono text-xs text-slate-500">{log.actorUserId || '–'}</td>
+                                  <td className="px-4 py-2 font-mono text-xs text-slate-700">{JSON.stringify(log.details || {})}</td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
 
                 {activeTab === 'my' && (
                   /* SLICE-2 Registration section */
