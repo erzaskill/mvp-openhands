@@ -1,3 +1,5 @@
+> Historická plánovací RTM. Skutečný stav při ukončení, přijaté vady a chybějící SLICE-6 jsou v [REQUIREMENTS-STATUS.md](REQUIREMENTS-STATUS.md). Názvy komponent/testů níže jsou plánované, nikoli automaticky ověřené skutečné soubory.
+
 # Matice trasovatelnosti požadavků (Requirements Traceability Matrix - RTM)
 
 Tento dokument mapuje všechny uživatelské příběhy (`US-F1.1` až `US-F9.2`) a všech **36 operací** (HTTP metoda + cesta) napříč **27 různými URL cestami** ze zmrazeného kontraktu `specs/openAPI.yaml` na implementační vertikální řezy (`SLICE-1` až `SLICE-6`), backendové moduly, frontendové komponenty a testovací sady.

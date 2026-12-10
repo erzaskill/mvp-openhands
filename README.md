@@ -1,8 +1,16 @@
-# mvp-openhands – varianta C, příprava prostředí
+# mvp-openhands – varianta C, zmrazený výsledek
 
-Samostatný veřejný repozitář varianty C obsahuje reprodukovatelné skripty a stav nastavení single agenta.
-Neobsahuje implementaci MVP. Ostrý experiment dosud nezačal a úkol nastavení
-prostředí ještě není dokončený.
+Stav k10.12.2026: PLAN a SLICE-1 až5 přijaty; SLICE-5 **se známými nedostatky**. Implementace ukončena, SLICE-6 nebyl spuštěn. Celé plánované MVP není dokončené.
+
+- [Závěrečná zpráva, metriky, odchylky a omezení](docs/FINAL-REPORT.md)
+- [Stav požadavků včetně nesplněných](docs/REQUIREMENTS-STATUS.md)
+- [Strojově čitelné metriky](docs/metrics-summary.json)
+
+Poslední kontrola:40 backendových testů a frontend build prošly; Ruff selhává na SIM102. Dostupné role mají zbývající odchylky validace null/duplicit/default. Exporty a úplná historie operací (SLICE-6) nejsou dokončeny. Plný Compose build/up nebyl nezávisle ověřen.
+
+## Archiv přípravy prostředí
+
+Následující text je historický záznam přípravy; věty o nezahájeném experimentu a neimplementovaném MVP popisují tehdejší stav, nikoli současnost. Aktuální závazný stav je ve zprávě výše.
 
 ## Příprava podle nové metodiky k 1. 12. 2026
 
