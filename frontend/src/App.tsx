@@ -118,7 +118,7 @@ export default function App() {
   const [editingRolesRegId, setEditingRolesRegId] = useState<string | null>(null);
   const [editingRolesList, setEditingRolesList] = useState<string[]>([]);
 
-  
+
   const [programs, setPrograms] = useState<any[]>([]);
   const [mySchedule, setMySchedule] = useState<any[]>([]);
   const [programOccupancy, setProgramOccupancy] = useState<any[]>([]);
@@ -126,6 +126,11 @@ export default function App() {
   const [selectedProgramForSignups, setSelectedProgramForSignups] = useState<any | null>(null);
   const [programSort, setProgramSort] = useState('startsAt');
   const [showCreateProgramModal, setShowCreateProgramModal] = useState(false);
+
+  const [editingProgramId, setEditingProgramId] = useState<string | null>(null);
+  const [occupancySort, setOccupancySort] = useState('startsAt');
+  const [selectedScheduleDetail, setSelectedScheduleDetail] = useState<any | null>(null);
+
   const [programForm, setProgramForm] = useState({
     name: '',
     description: '',
@@ -167,6 +172,30 @@ export default function App() {
     }
   }, [selectedEventId, token, programSort]);
 
+
+  useEffect(() => {
+    if (programOccupancy.length > 0) {
+      let items = [...programOccupancy];
+      items.sort((a: any, b: any) => {
+        const progA = programs.find((p) => p.id === a.programId);
+        const progB = programs.find((p) => p.id === b.programId);
+        const timeA = progA?.startsAt || '';
+        const timeB = progB?.startsAt || '';
+        if (occupancySort === 'startsAt') {
+          return timeA.localeCompare(timeB);
+        } else if (occupancySort === '-startsAt') {
+          return timeB.localeCompare(timeA);
+        } else if (occupancySort === 'fillRate') {
+          return (a.fillRate - b.fillRate) || timeA.localeCompare(timeB);
+        } else if (occupancySort === '-fillRate') {
+          return (b.fillRate - a.fillRate) || timeB.localeCompare(timeA);
+        }
+        return 0;
+      });
+      setProgramOccupancy(items);
+    }
+  }, [occupancySort]);
+
   useEffect(() => {
     if (selectedEventId && activeTab === 'admin') {
       fetchAdminRegistrations(selectedEventId);
@@ -179,16 +208,29 @@ export default function App() {
     setEditingRolesRegId(null);
   }, [selectedEventId, token, activeTab, adminQuery, filterRole, filterStatus, filterGroupId, filterMinorWithoutGroup]);
 
-  
+
   const fetchPrograms = async (eventId: string) => {
     try {
-      let url = `${API_BASE}/events/${eventId}/programs?sort=${programSort}`;
+      let url = `${API_BASE}/events/${eventId}/programs`;
       const headers: any = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
       const res = await fetch(url, { headers });
       if (res.ok) {
         const data = await res.json();
-        setPrograms(data.items || []);
+        let items = data.items || [];
+        items.sort((a: any, b: any) => {
+          if (programSort === 'startsAt') {
+            return (a.startsAt || '').localeCompare(b.startsAt || '');
+          } else if (programSort === '-startsAt') {
+            return (b.startsAt || '').localeCompare(a.startsAt || '');
+          } else if (programSort === 'fillRate') {
+            return (a.fillRate - b.fillRate) || (a.startsAt || '').localeCompare(b.startsAt || '');
+          } else if (programSort === '-fillRate') {
+            return (b.fillRate - a.fillRate) || (b.startsAt || '').localeCompare(a.startsAt || '');
+          }
+          return 0;
+        });
+        setPrograms(items);
       } else {
         setPrograms([]);
       }
@@ -222,7 +264,24 @@ export default function App() {
       });
       if (res.ok) {
         const data = await res.json();
-        setProgramOccupancy(data.items || []);
+        let items = data.items || [];
+        items.sort((a: any, b: any) => {
+          const progA = programs.find((p) => p.id === a.programId);
+          const progB = programs.find((p) => p.id === b.programId);
+          const timeA = progA?.startsAt || '';
+          const timeB = progB?.startsAt || '';
+          if (occupancySort === 'startsAt') {
+            return timeA.localeCompare(timeB);
+          } else if (occupancySort === '-startsAt') {
+            return timeB.localeCompare(timeA);
+          } else if (occupancySort === 'fillRate') {
+            return (a.fillRate - b.fillRate) || timeA.localeCompare(timeB);
+          } else if (occupancySort === '-fillRate') {
+            return (b.fillRate - a.fillRate) || timeB.localeCompare(timeA);
+          }
+          return 0;
+        });
+        setProgramOccupancy(items);
       } else {
         setProgramOccupancy([]);
       }
@@ -277,14 +336,48 @@ export default function App() {
     }
   };
 
-  const handleCreateProgram = async (e: React.FormEvent) => {
+
+  const openCreateProgramModal = () => {
+    setEditingProgramId(null);
+    setProgramForm({
+      name: '',
+      description: '',
+      startsAt: '',
+      endsAt: '',
+      location: '',
+      capacity: '20',
+      availableForRoles: ['participant'],
+    });
+    setShowCreateProgramModal(true);
+  };
+
+  const openEditProgramModal = (prog: any) => {
+    setEditingProgramId(prog.id);
+    setProgramForm({
+      name: prog.name || '',
+      description: prog.description || '',
+      startsAt: prog.startsAt ? prog.startsAt.slice(0, 16) : '',
+      endsAt: prog.endsAt ? prog.endsAt.slice(0, 16) : '',
+      location: prog.location || '',
+      capacity: prog.capacity !== null ? String(prog.capacity) : '20',
+      availableForRoles: prog.availableForRoles || ['participant'],
+    });
+    setShowCreateProgramModal(true);
+  };
+
+  const handleSaveProgram = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedEventId) return;
     setError(null);
     setSuccessMsg(null);
     try {
-      const res = await fetch(`${API_BASE}/events/${selectedEventId}/programs`, {
-        method: 'POST',
+      const url = editingProgramId
+        ? `${API_BASE}/events/${selectedEventId}/programs/${editingProgramId}`
+        : `${API_BASE}/events/${selectedEventId}/programs`;
+      const method = editingProgramId ? 'PATCH' : 'POST';
+
+      const res = await fetch(url, {
+        method,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
@@ -292,16 +385,17 @@ export default function App() {
         body: JSON.stringify({
           name: programForm.name,
           description: programForm.description,
-          startsAt: programForm.startsAt,
-          endsAt: programForm.endsAt,
+          startsAt: programForm.startsAt ? new Date(programForm.startsAt).toISOString() : programForm.startsAt,
+          endsAt: programForm.endsAt ? new Date(programForm.endsAt).toISOString() : programForm.endsAt,
           location: programForm.location,
           capacity: parseInt(programForm.capacity, 10),
           availableForRoles: programForm.availableForRoles,
         }),
       });
       if (res.ok) {
-        setSuccessMsg('Program byl úspěšně vytvořen.');
+        setSuccessMsg(editingProgramId ? 'Program byl úspěšně upraven.' : 'Program byl úspěšně vytvořen.');
         setShowCreateProgramModal(false);
+        setEditingProgramId(null);
         setProgramForm({
           name: '',
           description: '',
@@ -315,13 +409,14 @@ export default function App() {
         fetchProgramOccupancy(selectedEventId);
       } else {
         const err = await res.json();
-        const msg = err.detail?.detail || err.detail || err.title || 'Chyba při vytváření programu.';
+        const msg = err.detail?.detail || err.detail || err.title || 'Chyba při ukládání programu.';
         setError(typeof msg === 'string' ? msg : JSON.stringify(msg));
       }
     } catch (e) {
-      setError('Síťová chyba při vytváření programu.');
+      setError('Síťová chyba při ukládání programu.');
     }
   };
+
 
   const handleDeleteProgram = async (eventId: string, programId: string) => {
     if (!confirm('Opravdu chcete smazat tento program?')) return;
@@ -828,7 +923,7 @@ export default function App() {
       programSelectionClosesAt: '',
       capacity: '100',
       maxGroupSize: '15',
-      organizerUserIds: user ? [user.id] : [],
+      organizerUserIds: user ? [user?.id] : [],
     });
     setShowCreateModal(true);
   };
@@ -926,7 +1021,7 @@ export default function App() {
             {user ? (
               <div className="flex items-center gap-3">
                 <span className="bg-emerald-700 px-3 py-1 rounded-full font-medium">
-                  {user.displayName} {user.isAdmin && '(Admin)'}
+                  {user.displayName} {user?.isAdmin && '(Admin)'}
                 </span>
                 <button
                   onClick={handleLogout}
@@ -954,40 +1049,42 @@ export default function App() {
           </div>
         )}
 
-        {!user ? (
-          <section className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 shadow-sm max-w-2xl mx-auto">
-            <h2 className="text-2xl font-bold mb-4 text-slate-800">Přihlášení přes SkautIS (simulace)</h2>
-            <p className="text-slate-600 mb-6 text-sm">
-              Vyberte testovací osobu ze seznamu pro přihlášení do systému (US-F1.1). Žádné reálné heslo se nezadává.
-            </p>
-            <div className="space-y-3">
-              {mockPersons.map((p) => (
-                <div
-                  key={p.personId}
-                  className="flex items-center justify-between p-4 rounded-lg border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/30 transition"
-                >
-                  <div>
-                    <div className="font-semibold text-slate-800">
-                      {p.firstName} {p.lastName} {p.isAdmin && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded ml-2">Admin</span>}
-                    </div>
-                    <div className="text-xs text-slate-500">{p.unit} • {p.email} • Nar. {p.birthDate}</div>
-                  </div>
-                  <button
-                    onClick={() => handleLogin(p.personId)}
-                    disabled={loading}
-                    className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition shadow-sm"
+        <div className="space-y-6">
+          {!user && (
+            <section className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm mb-6">
+              <h2 className="text-xl font-bold mb-2 text-slate-800">Přihlášení přes SkautIS (simulace)</h2>
+              <p className="text-slate-600 mb-4 text-sm">
+                Vyberte testovací osobu ze seznamu pro přihlášení do systému (US-F1.1). Akce a veřejné programy si můžete prohlédnout i bez přihlášení (US-F7.2).
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-60 overflow-y-auto">
+                {mockPersons.map((p) => (
+                  <div
+                    key={p.personId}
+                    className="flex items-center justify-between p-3 rounded-lg border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/30 transition bg-slate-50"
                   >
-                    Přihlásit
-                  </button>
-                </div>
-              ))}
-            </div>
-          </section>
-        ) : (
+                    <div>
+                      <div className="font-semibold text-slate-800 text-xs">
+                        {p.firstName} {p.lastName} {p.isAdmin && <span className="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded ml-1 text-[10px]">Admin</span>}
+                      </div>
+                      <div className="text-[11px] text-slate-500">{p.unit}</div>
+                    </div>
+                    <button
+                      onClick={() => handleLogin(p.personId)}
+                      disabled={loading}
+                      className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded text-xs font-medium transition shadow-sm"
+                    >
+                      Přihlásit
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-2xl font-bold text-slate-800">Seznam akcí</h2>
-              {user.isAdmin && (
+              {user?.isAdmin && (
                 <button
                   onClick={openCreateModal}
                   className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition shadow-sm"
@@ -1006,7 +1103,7 @@ export default function App() {
                   >
                     ← Zpět na seznam akcí
                   </button>
-                  {user.isAdmin && (
+                  {user?.isAdmin && (
                     <button
                       onClick={() => openEditModal(eventDetail)}
                       className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-1.5 rounded-lg text-xs font-medium transition"
@@ -1097,9 +1194,9 @@ export default function App() {
                           <option value="-fillRate">Zaplněnost (od nejvíce zaplněných)</option>
                         </select>
                       </div>
-                      {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || ''))) && (
+                      {token && (user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || '')) || myRegistration?.roles?.includes('program_team')) && (
                         <button
-                          onClick={() => setShowCreateProgramModal(true)}
+                          onClick={openCreateProgramModal}
                           className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition shadow-sm"
                         >
                           + Založit nový program (US-F7.3)
@@ -1133,23 +1230,42 @@ export default function App() {
                               </div>
 
                               {token && (
-                                <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                                   {isSignedUp ? (
                                     <button
                                       onClick={() => handleSignoutProgram(selectedEventId!, prog.id)}
-                                      className="bg-red-50 hover:bg-red-100 text-red-700 px-4 py-2 rounded-lg text-xs font-semibold transition border border-red-200"
+                                      className="bg-red-50 hover:bg-red-100 text-red-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-red-200"
                                     >
-                                      Odhlásit se z programu
+                                      Odhlásit se
                                     </button>
                                   ) : (
                                     <button
                                       onClick={() => handleSignupProgram(selectedEventId!, prog.id)}
                                       disabled={prog.freeSpots === 0}
-                                      className={`px-4 py-2 rounded-lg text-xs font-semibold transition shadow-sm ${prog.freeSpots === 0 ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-emerald-700 hover:bg-emerald-800 text-white'}`}
+                                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition shadow-sm ${prog.freeSpots === 0 ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-emerald-700 hover:bg-emerald-800 text-white'}`}
                                     >
-                                      {prog.freeSpots === 0 ? 'Program je obsazen' : 'Přihlásit se na program'}
+                                      {prog.freeSpots === 0 ? 'Obsazeno' : 'Přihlásit se'}
                                     </button>
                                   )}
+
+                                  <div className="flex gap-1.5">
+                                    {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || '')) || myRegistration?.roles?.includes('program_team')) && (
+                                      <button
+                                        onClick={() => openEditProgramModal(prog)}
+                                        className="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                                      >
+                                        Upravit
+                                      </button>
+                                    )}
+                                    {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || ''))) && (
+                                      <button
+                                        onClick={() => handleDeleteProgram(selectedEventId!, prog.id)}
+                                        className="bg-red-50 hover:bg-red-100 text-red-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition border border-red-200"
+                                      >
+                                        Smazat
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                               )}
                             </div>
@@ -1183,12 +1299,20 @@ export default function App() {
                                 <span>⏰ {new Date(item.startsAt).toLocaleString('cs-CZ')} – {new Date(item.endsAt).toLocaleTimeString('cs-CZ')}</span>
                               </div>
                             </div>
-                            <button
-                              onClick={() => handleSignoutProgram(selectedEventId!, item.programId)}
-                              className="bg-red-50 hover:bg-red-100 text-red-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-red-200"
-                            >
-                              Odhlásit se
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => { const full = programs.find(p => p.id === item.programId) || item; setSelectedScheduleDetail(full); }}
+                                className="bg-sky-50 hover:bg-sky-100 text-sky-800 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-sky-200"
+                              >
+                                Detail programu
+                              </button>
+                              <button
+                                onClick={() => handleSignoutProgram(selectedEventId!, item.programId)}
+                                className="bg-red-50 hover:bg-red-100 text-red-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-red-200"
+                              >
+                                Odhlásit se
+                              </button>
+                            </div>
                           </div>
                         ))
                       )}
@@ -1199,9 +1323,24 @@ export default function App() {
                 {/* Occupancy & Team View Tab (US-F7.6) */}
                 {activeTab === 'occupancy' && (
                   <div className="space-y-6 mb-6">
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                      <h5 className="font-bold text-slate-800 text-sm mb-1">Přehled obsazenosti programů (US-F7.6)</h5>
-                      <p className="text-xs text-slate-600">Člen týmu programu vidí počty a zaplněnost. Pořadatelé a administrátoři mají navíc přístup ke jmenným seznamům přihlášených.</p>
+                    <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                      <div>
+                        <h5 className="font-bold text-slate-800 text-sm mb-1">Přehled obsazenosti programů (US-F7.6)</h5>
+                        <p className="text-xs text-slate-600">Člen týmu programu vidí počty a zaplněnost. Pořadatelé a administrátoři mají navíc přístup ke jmenným seznamům přihlášených.</p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <label className="text-sm font-semibold text-slate-700">Řazení obsazenosti:</label>
+                        <select
+                          value={occupancySort}
+                          onChange={(e) => setOccupancySort(e.target.value)}
+                          className="border border-slate-300 rounded px-3 py-1.5 text-sm bg-white"
+                        >
+                          <option value="startsAt">Začátek (od nejbližšího)</option>
+                          <option value="-startsAt">Začátek (od nejpozdějšího)</option>
+                          <option value="fillRate">Zaplněnost (od nejméně zaplněných)</option>
+                          <option value="-fillRate">Zaplněnost (od nejvíce zaplněných)</option>
+                        </select>
+                      </div>
                     </div>
 
                     <div className="overflow-x-auto bg-white border border-slate-200 rounded-xl shadow-sm">
@@ -1245,7 +1384,7 @@ export default function App() {
                                     </div>
                                   </td>
                                   <td className="px-4 py-3 text-right space-x-2">
-                                    {token && (
+                                    {token && (user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || ''))) && (
                                       <button
                                         onClick={() => fetchProgramSignups(selectedEventId!, occ.programId, progItem || occ)}
                                         className="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1 rounded text-xs font-medium transition"
@@ -1425,7 +1564,7 @@ export default function App() {
                       </section>
                     )}
 
-                    {editingRolesRegId && (user.isAdmin || eventDetail.organizerUserIds?.includes(user.id)) && (
+                    {editingRolesRegId && (user?.isAdmin || eventDetail.organizerUserIds?.includes(user?.id || '')) && (
                       <form onSubmit={(event) => { event.preventDefault(); handleSaveRoles(selectedEventId, editingRolesRegId); }} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3" aria-label="Úprava rolí účastníka">
                         <h5 className="font-bold">Upravit role účastníka</h5>
                         <div className="flex flex-wrap gap-4">
@@ -1945,12 +2084,12 @@ export default function App() {
               </div>
             )}
 
-            
+
             {showCreateProgramModal && (
               <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
                 <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-                  <h3 className="text-xl font-bold mb-4 text-slate-800">Založení nového programu (US-F7.3)</h3>
-                  <form onSubmit={handleCreateProgram} className="space-y-4">
+                  <h3 className="text-xl font-bold mb-4 text-slate-800">{editingProgramId ? 'Úprava programu (US-F7.3)' : 'Založení nového programu (US-F7.3)'}</h3>
+                  <form onSubmit={handleSaveProgram} className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">Název programu</label>
                       <input
@@ -2015,6 +2154,36 @@ export default function App() {
                         />
                       </div>
                     </div>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Dostupné pro role (US-F7.1):</label>
+                      <div className="flex gap-4">
+                        {['participant', 'group_leader'].map((role) => (
+                          <label key={role} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={programForm.availableForRoles.includes(role)}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                if (checked) {
+                                  setProgramForm({
+                                    ...programForm,
+                                    availableForRoles: [...programForm.availableForRoles, role],
+                                  });
+                                } else {
+                                  setProgramForm({
+                                    ...programForm,
+                                    availableForRoles: programForm.availableForRoles.filter((r) => r !== role),
+                                  });
+                                }
+                              }}
+                              className="rounded text-emerald-600 focus:ring-emerald-500"
+                            />
+                            <span className="capitalize">{role.replace('_', ' ')}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
                     <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
                       <button
                         type="button"
@@ -2027,10 +2196,41 @@ export default function App() {
                         type="submit"
                         className="px-4 py-2 text-sm bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg transition font-medium"
                       >
-                        Vytvořit program
+                        {editingProgramId ? 'Uložit změny' : 'Vytvořit program'}
                       </button>
                     </div>
                   </form>
+                </div>
+              </div>
+            )}
+
+
+            {selectedScheduleDetail && (
+              <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+                <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xl font-bold text-slate-800">{selectedScheduleDetail.name}</h3>
+                    <button
+                      onClick={() => setSelectedScheduleDetail(null)}
+                      className="text-slate-500 hover:text-slate-800 font-bold text-lg"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <p className="text-sm text-slate-600">{selectedScheduleDetail.description || 'Bez popisu'}</p>
+                  <div className="text-xs text-slate-500 space-y-1 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                    <div>📍 Místo: <span className="font-semibold text-slate-700">{selectedScheduleDetail.location || 'Neuvedeno'}</span></div>
+                    <div>⏰ Začátek: <span className="font-semibold text-slate-700">{new Date(selectedScheduleDetail.startsAt).toLocaleString('cs-CZ')}</span></div>
+                    <div>⏰ Konec: <span className="font-semibold text-slate-700">{new Date(selectedScheduleDetail.endsAt).toLocaleString('cs-CZ')}</span></div>
+                  </div>
+                  <div className="flex justify-end pt-2">
+                    <button
+                      onClick={() => setSelectedScheduleDetail(null)}
+                      className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition"
+                    >
+                      Zavřít
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -2248,7 +2448,7 @@ export default function App() {
               </div>
             )}
           </div>
-        )}
+        </div>
       </main>
     </div>
   );

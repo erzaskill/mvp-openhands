@@ -263,3 +263,50 @@ def test_concurrency_300_users_capacity_20():
     # No duplicate registrations
     reg_ids = [item["registrationId"] for item in signups_res.json()["items"]]
     assert len(reg_ids) == len(set(reg_ids))
+
+
+def test_program_available_for_roles_validation():
+    org_login = client.post("/api/v1/auth/skautis-mock/login", json={"personId": "p-organizer"})
+    org_token = org_login.json()["token"]
+    org_headers = {"Authorization": f"Bearer {org_token}"}
+    event_id = client.get("/api/v1/events").json()["items"][0]["id"]
+
+    now = datetime.now(UTC).replace(tzinfo=None)
+    start_dt = now + timedelta(days=1)
+    end_dt = start_dt + timedelta(hours=1)
+
+    # 1. Invalid POST role -> 422
+    res_inv = client.post(f"/api/v1/events/{event_id}/programs", json={
+        "name": "Invalid Role Program",
+        "startsAt": start_dt.isoformat(),
+        "endsAt": end_dt.isoformat(),
+        "location": "Místo",
+        "capacity": 10,
+        "availableForRoles": ["program_team"]
+    }, headers=org_headers)
+    assert res_inv.status_code == 422
+
+    # 2. Valid POST role -> 201
+    res_val = client.post(f"/api/v1/events/{event_id}/programs", json={
+        "name": "Valid Role Program",
+        "startsAt": start_dt.isoformat(),
+        "endsAt": end_dt.isoformat(),
+        "location": "Místo",
+        "capacity": 10,
+        "availableForRoles": ["participant", "group_leader"]
+    }, headers=org_headers)
+    assert res_val.status_code == 201
+    prog_id = res_val.json()["id"]
+    assert res_val.json()["availableForRoles"] == ["participant", "group_leader"]
+
+    # 3. Invalid PATCH role -> 422, and original data remains immutable
+    res_patch_inv = client.patch(f"/api/v1/events/{event_id}/programs/{prog_id}", json={
+        "name": "Changed Name",
+        "availableForRoles": ["invalid_role"]
+    }, headers=org_headers)
+    assert res_patch_inv.status_code == 422
+
+    # Verify data immutability on rejected PATCH
+    res_get = client.get(f"/api/v1/events/{event_id}/programs/{prog_id}", headers=org_headers)
+    assert res_get.json()["name"] == "Valid Role Program"
+    assert res_get.json()["availableForRoles"] == ["participant", "group_leader"]

@@ -35,6 +35,18 @@ def check_organizer_or_admin(user: User, event: Event, db: Session) -> bool:
     return bool(user.is_admin or any(org.id == user.id for org in event.organizers))
 
 
+VALID_BASE_ROLES = {"participant", "group_leader"}
+
+
+def validate_available_for_roles(roles):
+    if roles is not None:
+        if not isinstance(roles, list) or not all(r in VALID_BASE_ROLES for r in roles):
+            raise HTTPException(
+                status_code=422,
+                detail="Neplatná role v availableForRoles (povoleny pouze participant a group_leader)"
+            )
+
+
 def serialize_program(program: Program, current_user: User | None = None, db: Session | None = None) -> dict:
     signed_up_count = len(program.signups) if program.signups else 0
     free_spots = max(0, program.capacity - signed_up_count)
@@ -109,6 +121,7 @@ def create_program(
     location = payload.get("location")
     capacity = payload.get("capacity")
     available_for_roles = payload.get("availableForRoles", ["participant"])
+    validate_available_for_roles(available_for_roles)
 
     if not name or not starts_at_str or not ends_at_str or not location or capacity is None:
         raise HTTPException(status_code=422, detail="Chybí povinná pole programu")
@@ -288,6 +301,7 @@ def patch_program(
     if "location" in payload:
         program.location = payload["location"]
     if "availableForRoles" in payload:
+        validate_available_for_roles(payload["availableForRoles"])
         program.available_for_roles = payload["availableForRoles"]
 
     program.starts_at = starts_at
