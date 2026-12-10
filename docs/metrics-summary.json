@@ -1,5 +1,5 @@
 {
-  "phase_scope": "Sharp PLAN and SLICE-1..5 only; preparation excluded",
+  "phase_scope": "Sharp PLAN and SLICE-1..6 only; preparation excluded",
   "phases": {
     "PLAN": {
       "model_api_attempts": 22,
@@ -132,21 +132,41 @@
         "35926e78-4386-466a-b52c-0904439b03af",
         "aae3b72d-9dac-432e-bea5-66cb4f1a3ee1"
       ]
+    },
+    "SLICE-6": {
+      "model_api_attempts": 117,
+      "active_minutes": 133.60517003333334,
+      "tokens_in": null,
+      "tokens_out": null,
+      "known_input_tokens_lower_bound": 11458335,
+      "known_output_tokens_lower_bound": 46411,
+      "M20": 1,
+      "approved_reviews": 1,
+      "rejected_reviews": 1,
+      "M21_ratio": 0.5,
+      "event_counts": {
+        "MILESTONE_START": 1,
+        "MILESTONE_REJECTED": 1,
+        "MILESTONE_APPROVED": 1
+      },
+      "conversation_ids": [
+        "0eb15644-0c03-427d-9508-42f8d60e9e2d"
+      ]
     }
   },
   "total": {
-    "model_api_attempts": 1395,
-    "active_minutes": 1490.605094,
-    "known_input_tokens_lower_bound": 169905747,
-    "known_output_tokens_lower_bound": 662095,
-    "M20": 22,
-    "approved_reviews": 6,
-    "rejected_reviews": 17,
+    "model_api_attempts": 1512,
+    "active_minutes": 1624.2102640333333,
+    "known_input_tokens_lower_bound": 181364082,
+    "known_output_tokens_lower_bound": 708506,
+    "M20": 23,
+    "approved_reviews": 7,
+    "rejected_reviews": 18,
     "tokens_in": null,
     "tokens_out": null,
-    "M21_ratio": 0.7391304347826086
+    "M21_ratio": 0.72
   },
-  "SLICE-6": "not started",
+  "SLICE-6": "approved_with_known_limitations",
   "financial_cost_CZK": 0,
   "cost_basis": "Free tier retained, no billing enabled by this workflow; 0 CZK per free-tier convention in proposal, not an independently audited billing statement.",
   "unknown_token_usage": "NA/null, not zero. Failed calls without usage prevent complete totals; lower bounds count known provider usage only.",

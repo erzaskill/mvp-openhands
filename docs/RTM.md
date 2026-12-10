@@ -1,4 +1,4 @@
-> Historická plánovací RTM. Skutečný stav při ukončení, přijaté vady a chybějící SLICE-6 jsou v [REQUIREMENTS-STATUS.md](REQUIREMENTS-STATUS.md). Názvy komponent/testů níže jsou plánované, nikoli automaticky ověřené skutečné soubory.
+> Historická plánovací RTM. Skutečný stav při ukončení, přijaté vady a omezení SLICE-6 jsou v [REQUIREMENTS-STATUS.md](REQUIREMENTS-STATUS.md). Názvy komponent/testů níže jsou plánované, nikoli automaticky ověřené skutečné soubory.
 
 # Matice trasovatelnosti požadavků (Requirements Traceability Matrix - RTM)
 

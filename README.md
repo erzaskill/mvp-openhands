@@ -1,12 +1,12 @@
 # mvp-openhands – varianta C, zmrazený výsledek
 
-Stav k10.12.2026: PLAN a SLICE-1 až5 přijaty; SLICE-5 **se známými nedostatky**. Implementace ukončena, SLICE-6 nebyl spuštěn. Celé plánované MVP není dokončené.
+Stav k10.12.2026: PLAN a všechny řezy SLICE-1 až6 přijaty, SLICE-5 a6 **se známými omezeními**. Další opravy neběží. Nejde o potvrzení úplné shody se všemi AK ani produkční připravenosti.
 
-- [Závěrečná zpráva, metriky, odchylky a omezení](docs/FINAL-REPORT.md)
-- [Stav požadavků včetně nesplněných](docs/REQUIREMENTS-STATUS.md)
+- [Závěrečná zpráva, metriky a omezení](docs/FINAL-REPORT.md)
+- [Stav požadavků](docs/REQUIREMENTS-STATUS.md)
 - [Strojově čitelné metriky](docs/metrics-summary.json)
 
-Poslední kontrola:40 backendových testů a frontend build prošly; Ruff selhává na SIM102. Dostupné role mají zbývající odchylky validace null/duplicit/default. Exporty a úplná historie operací (SLICE-6) nejsou dokončeny. Plný Compose build/up nebyl nezávisle ověřen.
+Poslední kontrola:43 backendových testů a frontend build prošly. Exportní oprávnění a UI exportu/historie ověřeny. Ruff má5 nálezů; historie UI ukazuje prvních20 záznamů bez přepínání stránek; známé vady validace rolí SLICE-5 zůstávají. Plný Compose build/up nebyl nezávisle ověřen.
 
 ## Archiv přípravy prostředí
 

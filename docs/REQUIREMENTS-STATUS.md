@@ -1,8 +1,8 @@
 # Stav požadavků při ukončení experimentu
 
-Zmrazená implementace: `67630d8f830b007f5aa78f265fb94a3a16528163`. Schválení SLICE-5 je přijetí se známými vadami, nikoli výsledek skrytých akceptačních testů.
+Zmrazená implementace: `f314b014aad5b711892441dd29c98d1241ef81dc`. Schválení SLICE-5 a SLICE-6 je přijetí se známými vadami, nikoli výsledek skrytých akceptačních testů.
 
-Plán obsahuje 29 uživatelských příběhů. Řezy 1–5 zahrnují 26 příběhů; tento počet není procento splněných akceptačních kritérií M1.
+Plán obsahuje 29 uživatelských příběhů. Všechny řezy1–6 byly přijaty a zahrnují29 příběhů; tento počet není počet splněných AK ani procento M1.
 
 | Požadavek | Řez | Stav a důkaz |
 |---|---|---|
@@ -32,12 +32,12 @@ Plán obsahuje 29 uživatelských příběhů. Řezy 1–5 zahrnují 26 příbě
 | US-F7.4 | SLICE-5 | Přijato na kontrolní bráně příslušného řezu; neznamená nezávislé úplné splnění všech AK. |
 | US-F7.5 | SLICE-5 | Přijato na kontrolní bráně příslušného řezu; neznamená nezávislé úplné splnění všech AK. |
 | US-F7.6 | SLICE-5 | Přijato na kontrolní bráně příslušného řezu; neznamená nezávislé úplné splnění všech AK. |
-| US-F8.4 | SLICE-6 | Nedokončeno: chybí selektivní CSV export, exportní API a UI. |
-| US-F9.1 | SLICE-6 | Neuzavřeno: dílčí AuditLog v předchozích řezech není ověření úplné historie všech mutací/exportů. |
-| US-F9.2 | SLICE-6 | Nedokončeno: chybí API a UI pro prohlížení historie. |
+| US-F8.4 | SLICE-6 | Přijato: API a skutečné UI exportu, volba sloupců, filtr, UTF-8/escaping a oprava oprávnění cíleně ověřeny; nejde o úplný bezpečnostní audit. |
+| US-F9.1 | SLICE-6 | Přijato: auditní backend a agentové regresní scénáře; vybrané operace/export samostatně ověřeny. Úplné skryté akceptační měření NA. |
+| US-F9.2 | SLICE-6 | Přijato s omezením: UI a filtry funkční, ale pouze první stránka20 záznamů; přepínání stránek UI chybí. |
 
 ## Skutečné umístění implementace
 
-`backend/app/routers/{auth,events,registrations,groups,programs}.py`, `backend/app/models.py`, UI převážně v `frontend/src/App.tsx`, testy `backend/tests/test_slice1.py` až `test_slice5.py`. Starší RTM uvádí plánované komponenty a soubory; nejsou automaticky skutečnými cestami.
+`backend/app/routers/{auth,events,registrations,groups,programs,exports}.py`, `backend/app/models.py`, UI převážně v `frontend/src/App.tsx`, testy `backend/tests/test_slice1.py` až `test_slice6.py`. Starší RTM uvádí plánované komponenty a soubory; nejsou automaticky skutečnými cestami.
 
-SLICE-6 má tři plánované operace: `GET /events/{eventId}/exports/columns`, `POST /events/{eventId}/exports`, `GET /events/{eventId}/audit-log`. V aktuálním app.main nejsou odpovídající exportní/auditní routery. Žádný agent pro SLICE-6 nebyl spuštěn.
+SLICE-6 má tři plánované operace: `GET /events/{eventId}/exports/columns`, `POST /events/{eventId}/exports`, `GET /events/{eventId}/audit-log`. Všechny tři operace jsou implementované routerem exports.py a zapojené v app.main. SLICE-6 byl po explicitním obnovení vývoje dokončen a přijat s uvedenými omezeními.
