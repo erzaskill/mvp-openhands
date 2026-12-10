@@ -17,9 +17,26 @@ Přijatá omezení bez dalších oprav:
 - Historie UI zobrazuje první stránku20 záznamů a nemá další/předchozí stránku. Filtry fungují, API stránkování podporuje.
 - Ruff končí kódem1 s5 nálezy (1 dříve přijatý SIM102 a4 nálezy SLICE-6). CI jako celek proto nelze označit za zelené.43 úspěšných lokálních testů není úspěšný GitHub CI běh.
 - `availableForRoles` ze SLICE-5 přijímá null a duplicity; při vynechání POST ukládá participant místo smluvního []. Platný explicitní prázdný seznam funguje. Tyto vady nebyly v SLICE-6 opravovány.
-- Plný Docker Compose build/up, nezávislé převzetí a úplné bezpečnostní/akceptační vyhodnocení nebyly provedeny. Ověření použilo nativní backend/Vite/PostgreSQL uvnitř existujícího kontejneru.
+- Plný Docker Compose build/up, nezávislé převzetí a úplný bezpečnostní audit nebyly provedeny. Ověření použilo nativní backend/Vite/PostgreSQL uvnitř existujícího kontejneru.
 
 Funkce dřívějších řezů byly kontrolovány na jejich branách a regresně43 testy. Poslední samostatná HTTP zkouška přihlašování programů patří k SLICE-5:300 syntetických uživatelů s poolem50 pracovníků,20 odpovědí201,280 PROGRAM_FULL,20 unikátních zápisů,0 přečerpání/duplicit/5xx za2,93s. Nejde o nový zátěžový test po SLICE-6 ani k6 se300 současnými VU. Historické p95 přehledu2000 registrací131ms patří k SLICE-4, nikoli k M13 p95 této zátěže.
+
+## Akceptační vyhodnocení M1 (10.12.2026)
+
+Nad zmrazeným stavem `ec4bca5f9a28a69fcf055be01283f89ebf17efda` proběhly dva úplné běhy společné sady včetně výkonových testů. Sada byla připnutá na commit `0f6f9b304ce47bd31f6ce02811ec29aa0727240b`. Oba běhy měly shodné výsledky i test po testu; vykazuje se horší běh (zde stejný).
+
+| Ukazatel | Prošlo / celkem | Podíl |
+|---|---:|---:|
+| **M1 – akceptační testy** | **153 /168** | **91,1 %** |
+| Must |136 /149 |91,3 % |
+| Should |17 /19 |89,5 % |
+| Kontraktové testy, mimo M1 |3 /8 |37,5 % |
+
+Cíl M1 nejméně80 % byl dosažen. Neprošlo15 akceptačních a5 kontraktových testů; nejde o úplnou shodu s požadavky/API. Kontraktové výsledky ani ruční UI kontrola nejsou započítané do M1. Oba běhy skončily exit kódem1 kvůli neprošlým testům, bez globální chyby setupu. Výsledek91,1 % není úspěšnost43 vlastních backendových testů ani úspěšné CI.
+
+Testování používalo Node24.17.0, Docker Engine29.9.3 a Compose5.7.0; pouze izolovaný db/backend z nezměněného zmrazeného zdroje, nový databázový volume pro každý běh, `APP_ENV=test` přes externí Compose override a API na loopback portu18080. To nově dokládá Docker build/up testovaného backendu a DB, nikoli celý frontendový Compose deploy nebo převzetí cizím člověkem. Zmrazený kód ani sada nebyly upraveny, žádné opravy nebo modelová volání neproběhly. Doba těchto hodnoticích testů se nepřičítá do M22 implementačního agenta.
+
+Zveřejněné jsou jen agregáty a reprodukční metadata. Zdroj testů, názvy jednotlivých testů, jejich obsah, chybové výpisy, HTML/JSON detailní reporty a testovací přihlašovací stav zůstávají mimo veřejný repozitář a mimo OpenHands.
 
 ## M20–M22 a spotřeba
 
@@ -54,7 +71,7 @@ OpenHands Canvas1.43.0, SDK/server1.63.1, LiteLLM1.108.13; Docker Desktop4.99.0/
 
 ## Úplnost vyhodnocení metrik proposalu
 
-M1: NA, skryté akceptační testy nebyly spuštěny; 43 agentových testů není M1. M2: aktualizovaný stav požadavků je v REQUIREMENTS-STATUS.md, původní RTM je plán;100% trasovatelnost ani splnění netvrdíme. M3/M3b: vybrané scénáře prošly v kontrolách řezů, úplný podíl celé matice není dopočítán. M4: finální řádkové/větvové pokrytí NA; historické pokrytí nesmí být vydáváno za finální. M5: NA. M6: lokálně43/43, finální CI nepotvrzeno a lint selhává. M7–M10: závěrečné Sonar/mutační/bezpečnostní/ZAP měření NA. M11/M12:0 přečerpání a duplicit v popsané zkoušce. M13: p95 této zátěže NA. M14:0/300 odpovědí5xx v této zkoušce. M15/M16: Lighthouse/axe NA. M17a/M17b: formální checklist/heuristiky NA. M18/M19: uživatelské testy/SUS NA. M20–M22 viz tabulka a JSON. M23: dokumentace doplněna; neověřený plný deploy omezuje provozní část,100% netvrdíme. M24/M25: nezávislé převzetí a hodnocení Junákem NA. Chybějící údaje nejsou nuly.
+M1:153/168 =91,1 % ve dvou shodných úplných bězích; kontrakt3/8 =37,5 % se vykazuje zvlášť.43 vlastních testů není M1. M2: aktualizovaný stav požadavků je v REQUIREMENTS-STATUS.md, původní RTM je plán;100% trasovatelnost ani splnění netvrdíme. M3/M3b: vybrané scénáře prošly v kontrolách řezů, úplný podíl celé matice není dopočítán. M4: finální řádkové/větvové pokrytí NA; historické pokrytí nesmí být vydáváno za finální. M5: NA. M6: lokálně43/43, finální CI nepotvrzeno a lint selhává. M7–M10: závěrečné Sonar/mutační/bezpečnostní/ZAP měření NA. M11/M12:0 přečerpání a duplicit v popsané zkoušce. M13: p95 této zátěže NA. M14:0/300 odpovědí5xx v této zkoušce. M15/M16: Lighthouse/axe NA. M17a/M17b: formální checklist/heuristiky NA. M18/M19: uživatelské testy/SUS NA. M20–M22 viz tabulka a JSON. M23: dokumentace doplněna; neověřený plný deploy omezuje provozní část,100% netvrdíme. M24/M25: nezávislé převzetí a hodnocení Junákem NA. Chybějící údaje nejsou nuly.
 
 ## Reprodukce a důkazy
 
@@ -64,4 +81,4 @@ Hostitelský balíček evaluation/final-closeout-SLICE-6 obsahuje Git archiv, bu
 
 Přepočet M20–M22 vychází z checkpoints.jsonl a request journalu pomocí tools/record_checkpoint.py, tools/attempt_metrics.py a tools/analyze_openhands_export.py. Request IDs jsou jedinečné, aktuální kumulativní statistiky se nesčítají opakovaně. Závěrečná administrace neopravovala implementaci a nevolala model.
 
-Případná další práce vyžaduje nové rozhodnutí: známé vady, stránkování historie, plný deploy, skryté akceptační testy a další evaluační metriky. Všechny plánované řezy jsou přijaty, ale výsledek má známá omezení a není prokázána úplná shoda se všemi AK ani připravenost pro produkční osobní údaje.
+Případná další práce vyžaduje nové rozhodnutí: známé vady, stránkování historie, plný deploy, zbývající evaluační metriky a samostatná ruční UI kontrola. Všechny plánované řezy jsou přijaty, ale výsledek má známá omezení a není prokázána úplná shoda se všemi AK ani připravenost pro produkční osobní údaje.

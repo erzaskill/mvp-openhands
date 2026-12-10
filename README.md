@@ -8,9 +8,13 @@ Stav k10.12.2026: PLAN a všechny řezy SLICE-1 až6 přijaty, SLICE-5 a6 **se z
 
 Poslední kontrola:43 backendových testů a frontend build prošly. Exportní oprávnění a UI exportu/historie ověřeny. Ruff má5 nálezů; historie UI ukazuje prvních20 záznamů bez přepínání stránek; známé vady validace rolí SLICE-5 zůstávají. Plný Compose build/up nebyl nezávisle ověřen.
 
+## Akceptační výsledky
+
+**M1:153/168 =91,1 %** ve dvou úplných shodných bězích nad zmrazeným commitem `ec4bca5f`. Cíl ≥80 % dosažen. Must136/149 (91,3 %), Should17/19 (89,5 %). **Kontraktové testy:3/8 =37,5 %**, mimo M1.15 akceptačních a5 kontraktových testů neprošlo; výsledek neznamená plnou shodu ani zelené CI. [Metodika a podmínky měření](docs/FINAL-REPORT.md#akceptační-vyhodnocení-m1-10122026). Zveřejněny pouze agregáty, bez obsahu skrytých testů.
+
 ## Předávací balíček pro tým
 
-[Předávací balíček varianty C (ZIP)](handoff/variant-c-2026-12-10.zip?raw=true) obsahuje shrnutí, závěrečnou zprávu, metriky, přehled důkazů a známých omezení. Bez krátké zprávy pro tým a bez surových konverzací. Balíček popisuje zmrazený výsledek na commitu `ec4bca5f9a28a69fcf055be01283f89ebf17efda`.
+[Předávací balíček varianty C (ZIP)](handoff/variant-c-2026-12-10.zip?raw=true) obsahuje shrnutí, závěrečnou zprávu, metriky, přehled důkazů a známých omezení. Bez krátké zprávy pro tým a bez surových konverzací. Balíček vznikl před měřením M1; aktuální výsledky jsou v dokumentaci výše. Popisuje zmrazený výsledek na commitu `ec4bca5f9a28a69fcf055be01283f89ebf17efda`.
 
 ## Archiv přípravy prostředí
 

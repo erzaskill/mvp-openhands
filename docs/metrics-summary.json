@@ -172,5 +172,43 @@
   "unknown_token_usage": "NA/null, not zero. Failed calls without usage prevent complete totals; lower bounds count known provider usage only.",
   "counting": "Unique request_start request_id including failed provider attempts; provider prompt tokens include cached tokens; output includes candidates+thoughts. Agent actions and human messages are different counts. Active running intervals include tools/throttling/retry and exclude stopped/HITL gaps. Latest cumulative interval per CID, not sum of cumulative snapshots. M20 uses existing ledger policy; M21 rejected/(approved+rejected).",
   "unique_attempts_verified": true,
-  "unposted_attempts": 0
+  "unposted_attempts": 0,
+  "acceptance_evaluation": {
+    "evaluated_at": "2026-12-10T14:15:11.091828+00:00",
+    "variant_commit": "ec4bca5f9a28a69fcf055be01283f89ebf17efda",
+    "suite_commit": "0f6f9b304ce47bd31f6ce02811ec29aa0727240b",
+    "M1": 0.9107142857142857,
+    "acceptance": {
+      "passed": 153,
+      "total": 168
+    },
+    "Must": {
+      "passed": 136,
+      "total": 149
+    },
+    "Should": {
+      "passed": 17,
+      "total": 19
+    },
+    "contract_excluded_from_M1": {
+      "passed": 3,
+      "total": 8,
+      "ratio": 0.375
+    },
+    "full_runs": 2,
+    "results_identical_per_test": true,
+    "basis": "Worse of two full runs including performance; contract project and manual UI excluded from M1.",
+    "versions": {
+      "node": "v24.17.0",
+      "docker_server": "29.9.3",
+      "compose": "Docker Compose version v5.7.0"
+    },
+    "application_unchanged": true,
+    "suite_unchanged": true,
+    "external_APP_ENV_override": true,
+    "separate_fresh_DB_per_run": true,
+    "model_calls": 0,
+    "evaluation_time_excluded_from_agent_M22": true,
+    "hidden_test_content_published": false
+  }
 }
