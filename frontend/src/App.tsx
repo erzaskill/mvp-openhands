@@ -105,7 +105,7 @@ export default function App() {
     maxGroupSize: '15',
     organizerUserIds: [] as string[],
   });
-  const [activeTab, setActiveTab] = useState<'my' | 'admin'>('my');
+  const [activeTab, setActiveTab] = useState<'my' | 'programs' | 'schedule' | 'occupancy' | 'admin'>('programs');
   const [adminRegistrations, setAdminRegistrations] = useState<any[]>([]);
   const [adminTotal, setAdminTotal] = useState(0);
   const [adminQuery, setAdminQuery] = useState('');
@@ -117,6 +117,24 @@ export default function App() {
   const [selectedParticipantDetail, setSelectedParticipantDetail] = useState<any | null>(null);
   const [editingRolesRegId, setEditingRolesRegId] = useState<string | null>(null);
   const [editingRolesList, setEditingRolesList] = useState<string[]>([]);
+
+  
+  const [programs, setPrograms] = useState<any[]>([]);
+  const [mySchedule, setMySchedule] = useState<any[]>([]);
+  const [programOccupancy, setProgramOccupancy] = useState<any[]>([]);
+  const [programSignupsList, setProgramSignupsList] = useState<any[]>([]);
+  const [selectedProgramForSignups, setSelectedProgramForSignups] = useState<any | null>(null);
+  const [programSort, setProgramSort] = useState('startsAt');
+  const [showCreateProgramModal, setShowCreateProgramModal] = useState(false);
+  const [programForm, setProgramForm] = useState({
+    name: '',
+    description: '',
+    startsAt: '',
+    endsAt: '',
+    location: '',
+    capacity: '20',
+    availableForRoles: ['participant'] as string[],
+  });
 
   const API_BASE = '/api/v1';
 
@@ -131,17 +149,23 @@ export default function App() {
   useEffect(() => {
     if (selectedEventId) {
       fetchEventDetail(selectedEventId);
+      fetchPrograms(selectedEventId);
       if (token) {
         fetchMyRegistration(selectedEventId);
         fetchGroups(selectedEventId);
+        fetchMySchedule(selectedEventId);
+        fetchProgramOccupancy(selectedEventId);
       }
     } else {
       setEventDetail(null);
       setMyRegistration(null);
       setGroups([]);
       setSelectedGroupDetail(null);
+      setPrograms([]);
+      setMySchedule([]);
+      setProgramOccupancy([]);
     }
-  }, [selectedEventId, token]);
+  }, [selectedEventId, token, programSort]);
 
   useEffect(() => {
     if (selectedEventId && activeTab === 'admin') {
@@ -154,6 +178,195 @@ export default function App() {
     setSelectedParticipantDetail(null);
     setEditingRolesRegId(null);
   }, [selectedEventId, token, activeTab, adminQuery, filterRole, filterStatus, filterGroupId, filterMinorWithoutGroup]);
+
+  
+  const fetchPrograms = async (eventId: string) => {
+    try {
+      let url = `${API_BASE}/events/${eventId}/programs?sort=${programSort}`;
+      const headers: any = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(url, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        setPrograms(data.items || []);
+      } else {
+        setPrograms([]);
+      }
+    } catch (e) {
+      setPrograms([]);
+    }
+  };
+
+  const fetchMySchedule = async (eventId: string) => {
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/registrations/me/schedule`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setMySchedule(data.items || []);
+      } else {
+        setMySchedule([]);
+      }
+    } catch (e) {
+      setMySchedule([]);
+    }
+  };
+
+  const fetchProgramOccupancy = async (eventId: string) => {
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/programs/occupancy`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setProgramOccupancy(data.items || []);
+      } else {
+        setProgramOccupancy([]);
+      }
+    } catch (e) {
+      setProgramOccupancy([]);
+    }
+  };
+
+  const handleSignupProgram = async (eventId: string, programId: string) => {
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/programs/${programId}/signups`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setSuccessMsg('Úspěšně přihlášeno na program!');
+        fetchPrograms(eventId);
+        fetchMySchedule(eventId);
+        fetchProgramOccupancy(eventId);
+      } else {
+        const err = await res.json();
+        const msg = err.detail?.detail || err.detail || err.title || 'Chyba při přihlašování na program.';
+        setError(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      }
+    } catch (e) {
+      setError('Síťová chyba při přihlašování na program.');
+    }
+  };
+
+  const handleSignoutProgram = async (eventId: string, programId: string) => {
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/programs/${programId}/signups/me`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        setSuccessMsg('Úspěšně odhlášeno z programu.');
+        fetchPrograms(eventId);
+        fetchMySchedule(eventId);
+        fetchProgramOccupancy(eventId);
+      } else {
+        const err = await res.json();
+        const msg = err.detail?.detail || err.detail || err.title || 'Chyba při odhlašování z programu.';
+        setError(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      }
+    } catch (e) {
+      setError('Síťová chyba při odhlašování z programu.');
+    }
+  };
+
+  const handleCreateProgram = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEventId) return;
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/events/${selectedEventId}/programs`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          name: programForm.name,
+          description: programForm.description,
+          startsAt: programForm.startsAt,
+          endsAt: programForm.endsAt,
+          location: programForm.location,
+          capacity: parseInt(programForm.capacity, 10),
+          availableForRoles: programForm.availableForRoles,
+        }),
+      });
+      if (res.ok) {
+        setSuccessMsg('Program byl úspěšně vytvořen.');
+        setShowCreateProgramModal(false);
+        setProgramForm({
+          name: '',
+          description: '',
+          startsAt: '',
+          endsAt: '',
+          location: '',
+          capacity: '20',
+          availableForRoles: ['participant'],
+        });
+        fetchPrograms(selectedEventId);
+        fetchProgramOccupancy(selectedEventId);
+      } else {
+        const err = await res.json();
+        const msg = err.detail?.detail || err.detail || err.title || 'Chyba při vytváření programu.';
+        setError(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      }
+    } catch (e) {
+      setError('Síťová chyba při vytváření programu.');
+    }
+  };
+
+  const handleDeleteProgram = async (eventId: string, programId: string) => {
+    if (!confirm('Opravdu chcete smazat tento program?')) return;
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/programs/${programId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 204 || res.ok) {
+        setSuccessMsg('Program byl úspěšně smazán.');
+        fetchPrograms(eventId);
+        fetchProgramOccupancy(eventId);
+        fetchMySchedule(eventId);
+      } else {
+        const err = await res.json();
+        const msg = err.detail?.detail || err.detail || err.title || 'Chyba při mazání programu.';
+        setError(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      }
+    } catch (e) {
+      setError('Síťová chyba při mazání programu.');
+    }
+  };
+
+  const fetchProgramSignups = async (eventId: string, programId: string, progObj: any) => {
+    try {
+      const res = await fetch(`${API_BASE}/events/${eventId}/programs/${programId}/signups`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setProgramSignupsList(data.items || []);
+        setSelectedProgramForSignups(progObj);
+      } else {
+        setProgramSignupsList([]);
+        setSelectedProgramForSignups(null);
+        const err = await res.json();
+        alert(err.detail || 'Nemáte oprávnění zobrazit jmenný seznam (vyžadován pořadatel/admin).');
+      }
+    } catch (e) {
+      setProgramSignupsList([]);
+      setSelectedProgramForSignups(null);
+    }
+  };
 
   const fetchAdminRegistrations = async (eventId: string) => {
     try {
@@ -827,23 +1040,238 @@ export default function App() {
                   <p>Infrastruktura, autentizace, správa akcí, registrace jednotlivce, 4 kategorie údajů, unikátní 8místný kód a úprava údajů jsou plně aktivní.</p>
                 </div>
 
-                {/* SLICE-4 Tabs for authorized users */}
-                {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || '')) || myRegistration?.roles?.includes('medic')) && (
-                  <div className="flex border-b border-slate-200 mb-6">
+                {/* SLICE-5 & SLICE-4 Tabs */}
+                <div className="flex flex-wrap border-b border-slate-200 mb-6 gap-2">
+                  <button
+                    onClick={() => setActiveTab('programs')}
+                    className={`px-4 py-2.5 font-medium text-sm border-b-2 transition ${activeTab === 'programs' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-800'}`}
+                  >
+                    Programy (US-F7.1, F7.2)
+                  </button>
+                  {token && (
+                    <button
+                      onClick={() => setActiveTab('schedule')}
+                      className={`px-4 py-2.5 font-medium text-sm border-b-2 transition ${activeTab === 'schedule' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-800'}`}
+                    >
+                      Můj harmonogram (US-F7.5)
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setActiveTab('occupancy')}
+                    className={`px-4 py-2.5 font-medium text-sm border-b-2 transition ${activeTab === 'occupancy' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-800'}`}
+                  >
+                    Obsazenost & Tým (US-F7.6)
+                  </button>
+                  {token && (
                     <button
                       onClick={() => setActiveTab('my')}
                       className={`px-4 py-2.5 font-medium text-sm border-b-2 transition ${activeTab === 'my' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-800'}`}
                     >
                       Moje registrace & Skupina (SLICE-2 & 3)
                     </button>
+                  )}
+                  {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || '')) || myRegistration?.roles?.includes('medic')) && (
                     <button
                       onClick={() => setActiveTab('admin')}
                       className={`px-4 py-2.5 font-medium text-sm border-b-2 transition ${activeTab === 'admin' ? 'border-emerald-700 text-emerald-800' : 'border-transparent text-slate-600 hover:text-slate-800'}`}
                     >
                       Přehled účastníků & Správa rolí (SLICE-4)
                     </button>
+                  )}
+                </div>
+
+                {/* Programs Tab View (US-F7.1, F7.2, F7.4) */}
+                {activeTab === 'programs' && (
+                  <div className="space-y-6 mb-6">
+                    <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                      <div className="flex items-center gap-3">
+                        <label className="text-sm font-semibold text-slate-700">Řazení programů:</label>
+                        <select
+                          value={programSort}
+                          onChange={(e) => setProgramSort(e.target.value)}
+                          className="border border-slate-300 rounded px-3 py-1.5 text-sm bg-white"
+                        >
+                          <option value="startsAt">Začátek (od nejbližšího)</option>
+                          <option value="-startsAt">Začátek (od nejpozdějšího)</option>
+                          <option value="fillRate">Zaplněnost (od nejméně zaplněných)</option>
+                          <option value="-fillRate">Zaplněnost (od nejvíce zaplněných)</option>
+                        </select>
+                      </div>
+                      {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || ''))) && (
+                        <button
+                          onClick={() => setShowCreateProgramModal(true)}
+                          className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition shadow-sm"
+                        >
+                          + Založit nový program (US-F7.3)
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {programs.length === 0 ? (
+                        <div className="col-span-2 text-center py-8 text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
+                          Zatím nejsou k dispozici žádné programy.
+                        </div>
+                      ) : (
+                        programs.map((prog) => {
+                          const isSignedUp = mySchedule.some((s) => s.programId === prog.id);
+                          return (
+                            <div key={prog.id} className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col justify-between hover:border-emerald-400 transition">
+                              <div>
+                                <div className="flex items-start justify-between gap-2 mb-2">
+                                  <h4 className="text-lg font-bold text-slate-800">{prog.name}</h4>
+                                  <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${prog.freeSpots === 0 ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                                    {prog.freeSpots === 0 ? 'Plně obsazeno' : `${prog.freeSpots} volných míst`}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-600 mb-3">{prog.description || 'Bez popisu'}</p>
+                                <div className="text-xs text-slate-500 space-y-1 mb-4">
+                                  <div>📍 Místo: <span className="font-medium text-slate-700">{prog.location || 'Neuvedeno'}</span></div>
+                                  <div>⏰ Kdy: <span className="font-medium text-slate-700">{new Date(prog.startsAt).toLocaleString('cs-CZ')} – {new Date(prog.endsAt).toLocaleTimeString('cs-CZ')}</span></div>
+                                  <div>👥 Kapacita: <span className="font-medium text-slate-700">{prog.signedUpCount} / {prog.capacity} přihlášeno ({Math.round(prog.fillRate * 100)}%)</span></div>
+                                </div>
+                              </div>
+
+                              {token && (
+                                <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                                  {isSignedUp ? (
+                                    <button
+                                      onClick={() => handleSignoutProgram(selectedEventId!, prog.id)}
+                                      className="bg-red-50 hover:bg-red-100 text-red-700 px-4 py-2 rounded-lg text-xs font-semibold transition border border-red-200"
+                                    >
+                                      Odhlásit se z programu
+                                    </button>
+                                  ) : (
+                                    <button
+                                      onClick={() => handleSignupProgram(selectedEventId!, prog.id)}
+                                      disabled={prog.freeSpots === 0}
+                                      className={`px-4 py-2 rounded-lg text-xs font-semibold transition shadow-sm ${prog.freeSpots === 0 ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-emerald-700 hover:bg-emerald-800 text-white'}`}
+                                    >
+                                      {prog.freeSpots === 0 ? 'Program je obsazen' : 'Přihlásit se na program'}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
                   </div>
                 )}
+
+                {/* My Schedule Tab View (US-F7.5) */}
+                {activeTab === 'schedule' && (
+                  <div className="space-y-6 mb-6">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                      <h5 className="font-bold text-slate-800 text-sm mb-1">Můj osobní harmonogram (US-F7.5)</h5>
+                      <p className="text-xs text-slate-600">Přehled programů, na které jste přihlášen/a, seřazený chronologicky podle času.</p>
+                    </div>
+
+                    <div className="space-y-3">
+                      {mySchedule.length === 0 ? (
+                        <div className="text-center py-8 text-slate-500 bg-slate-50 rounded-xl border border-slate-200 text-sm">
+                          Nemáte v harmonogramu žádné přihlášené programy.
+                        </div>
+                      ) : (
+                        mySchedule.map((item) => (
+                          <div key={item.programId} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between">
+                            <div>
+                              <h5 className="font-bold text-slate-800 text-base">{item.name}</h5>
+                              <div className="text-xs text-slate-600 space-x-3 mt-1">
+                                <span>📍 {item.location || 'Neuvedeno'}</span>
+                                <span>⏰ {new Date(item.startsAt).toLocaleString('cs-CZ')} – {new Date(item.endsAt).toLocaleTimeString('cs-CZ')}</span>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => handleSignoutProgram(selectedEventId!, item.programId)}
+                              className="bg-red-50 hover:bg-red-100 text-red-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition border border-red-200"
+                            >
+                              Odhlásit se
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Occupancy & Team View Tab (US-F7.6) */}
+                {activeTab === 'occupancy' && (
+                  <div className="space-y-6 mb-6">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                      <h5 className="font-bold text-slate-800 text-sm mb-1">Přehled obsazenosti programů (US-F7.6)</h5>
+                      <p className="text-xs text-slate-600">Člen týmu programu vidí počty a zaplněnost. Pořadatelé a administrátoři mají navíc přístup ke jmenným seznamům přihlášených.</p>
+                    </div>
+
+                    <div className="overflow-x-auto bg-white border border-slate-200 rounded-xl shadow-sm">
+                      <table className="w-full text-left text-sm">
+                        <thead className="bg-slate-100 text-slate-600 uppercase text-xs">
+                          <tr>
+                            <th className="px-4 py-3">Název programu</th>
+                            <th className="px-4 py-3">Čas</th>
+                            <th className="px-4 py-3">Místo</th>
+                            <th className="px-4 py-3">Kapacita</th>
+                            <th className="px-4 py-3">Přihlášeno</th>
+                            <th className="px-4 py-3">Volná místa</th>
+                            <th className="px-4 py-3">Zaplněnost</th>
+                            <th className="px-4 py-3 text-right">Akce</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {programOccupancy.length === 0 ? (
+                            <tr>
+                              <td colSpan={8} className="text-center py-6 text-slate-500">Žádná data obsazenosti.</td>
+                            </tr>
+                          ) : (
+                            programOccupancy.map((occ) => {
+                              const progItem = programs.find((p) => p.id === occ.programId);
+                              return (
+                                <tr key={occ.programId} className="hover:bg-slate-50">
+                                  <td className="px-4 py-3 font-medium text-slate-800">{occ.name}</td>
+                                  <td className="px-4 py-3 text-xs text-slate-600">
+                                    {progItem ? `${new Date(progItem.startsAt).toLocaleDateString('cs-CZ')} ${new Date(progItem.startsAt).toLocaleTimeString('cs-CZ')}` : '-'}
+                                  </td>
+                                  <td className="px-4 py-3 text-xs text-slate-600">{progItem?.location || '-'}</td>
+                                  <td className="px-4 py-3 text-xs text-slate-600">{occ.capacity}</td>
+                                  <td className="px-4 py-3 font-semibold text-emerald-800">{occ.signedUpCount}</td>
+                                  <td className="px-4 py-3 text-xs text-slate-600">{occ.freeSpots}</td>
+                                  <td className="px-4 py-3">
+                                    <div className="flex items-center gap-2">
+                                      <div className="w-24 bg-slate-200 rounded-full h-2 overflow-hidden">
+                                        <div className="bg-emerald-600 h-2 rounded-full" style={{ width: `${Math.min(100, occ.fillRate * 100)}%` }}></div>
+                                      </div>
+                                      <span className="text-xs font-semibold text-slate-700">{Math.round(occ.fillRate * 100)}%</span>
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3 text-right space-x-2">
+                                    {token && (
+                                      <button
+                                        onClick={() => fetchProgramSignups(selectedEventId!, occ.programId, progItem || occ)}
+                                        className="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1 rounded text-xs font-medium transition"
+                                      >
+                                        Jmenný seznam (Pořadatel)
+                                      </button>
+                                    )}
+                                    {(user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || ''))) && (
+                                      <button
+                                        onClick={() => handleDeleteProgram(selectedEventId!, occ.programId)}
+                                        className="bg-red-50 hover:bg-red-100 text-red-700 px-2 py-1 rounded text-xs font-semibold transition border border-red-200"
+                                      >
+                                        Smazat
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
 
                 {activeTab === 'admin' && (user?.isAdmin || (eventDetail && eventDetail.organizerUserIds?.includes(user?.id || '')) || myRegistration?.roles?.includes('medic')) && (
                   <div className="space-y-6 mb-6">
@@ -1514,6 +1942,148 @@ export default function App() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            
+            {showCreateProgramModal && (
+              <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+                <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+                  <h3 className="text-xl font-bold mb-4 text-slate-800">Založení nového programu (US-F7.3)</h3>
+                  <form onSubmit={handleCreateProgram} className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Název programu</label>
+                      <input
+                        type="text"
+                        required
+                        value={programForm.name}
+                        onChange={(e) => setProgramForm({ ...programForm, name: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">Popis</label>
+                      <textarea
+                        value={programForm.description}
+                        onChange={(e) => setProgramForm({ ...programForm, description: e.target.value })}
+                        className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                        rows={3}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Začátek programu</label>
+                        <input
+                          type="datetime-local"
+                          required
+                          value={programForm.startsAt}
+                          onChange={(e) => setProgramForm({ ...programForm, startsAt: e.target.value })}
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Konec programu</label>
+                        <input
+                          type="datetime-local"
+                          required
+                          value={programForm.endsAt}
+                          onChange={(e) => setProgramForm({ ...programForm, endsAt: e.target.value })}
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Místo konání</label>
+                        <input
+                          type="text"
+                          required
+                          value={programForm.location}
+                          onChange={(e) => setProgramForm({ ...programForm, location: e.target.value })}
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">Kapacita (min. 1)</label>
+                        <input
+                          type="number"
+                          min="1"
+                          required
+                          value={programForm.capacity}
+                          onChange={(e) => setProgramForm({ ...programForm, capacity: e.target.value })}
+                          className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => setShowCreateProgramModal(false)}
+                        className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition"
+                      >
+                        Zrušit
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-4 py-2 text-sm bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg transition font-medium"
+                      >
+                        Vytvořit program
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+
+            {selectedProgramForSignups && (
+              <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+                <div className="bg-white rounded-xl max-w-xl w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-xl font-bold text-slate-800">
+                      Jmenný seznam: {selectedProgramForSignups.name}
+                    </h3>
+                    <button
+                      onClick={() => setSelectedProgramForSignups(null)}
+                      className="text-slate-500 hover:text-slate-800 font-bold text-lg"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100 text-slate-600 uppercase">
+                        <tr>
+                          <th className="px-3 py-2">Kód</th>
+                          <th className="px-3 py-2">Jméno a příjmení</th>
+                          <th className="px-3 py-2">Přihlášeno v</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {programSignupsList.length === 0 ? (
+                          <tr>
+                            <td colSpan={3} className="text-center py-4 text-slate-500">Na tento program zatím není nikdo přihlášen.</td>
+                          </tr>
+                        ) : (
+                          programSignupsList.map((s) => (
+                            <tr key={s.registrationId} className="hover:bg-slate-50">
+                              <td className="px-3 py-2 font-mono font-semibold">{s.code}</td>
+                              <td className="px-3 py-2 font-medium text-slate-800">{s.firstName} {s.lastName}</td>
+                              <td className="px-3 py-2 text-slate-500">{new Date(s.signedUpAt).toLocaleString('cs-CZ')}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="mt-6 flex justify-end">
+                    <button
+                      onClick={() => setSelectedProgramForSignups(null)}
+                      className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium transition"
+                    >
+                      Zavřít
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
